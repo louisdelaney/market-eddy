@@ -85,7 +85,8 @@ func makeCompanies(rng *rand.Rand, count int) []company {
 		}
 	}
 	for i := range companies {
-		companies[i].asset.SharesOutstanding = math.Round(marketSize * sizes[i] / totalSize / companies[i].startPrice)
+		thousands := math.Round(marketSize * sizes[i] / totalSize / companies[i].startPrice / 1000)
+		companies[i].asset.SharesOutstanding = thousands * 1000
 	}
 	return companies
 }
