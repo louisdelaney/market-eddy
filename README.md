@@ -1,10 +1,10 @@
 # derivatives-analysis
 
-Analysis of a portfolio of derivatives: what it is worth each day and, in time, why.
+Analysis of a whole stock and options market, day by day.
 
-This is the starting point. It has a made-up market, a made-up portfolio of stock index
-options, option pricing, a daily portfolio value and a page to explore it. It does not yet
-explain what caused each day's profit or loss.
+This is the starting point. It has a made-up market of 500 companies with options on all of
+them, pages to explore it, and a structure that is ready for real analysis. It shows what
+happened, but does not yet explain it.
 
 ## Run it
 
@@ -15,7 +15,8 @@ cd web && npm install && npm run build && cd ..
 go run . serve
 ```
 
-Then open http://127.0.0.1:8080. Only your own computer can connect.
+Then open http://127.0.0.1:8080. Only your own computer can connect, and nothing needs the
+internet once the packages are installed.
 
 To run the tests:
 
@@ -27,15 +28,40 @@ npm --prefix web test
 While working on the web pages, leave `go run . serve` running and use `npm --prefix web run dev`
 in another terminal. Changes then show up straight away.
 
-`go run . value` does without the web pages, and saves the daily values to `out/daily.csv`.
+## The made-up market
+
+**Nothing here is real.** The market is made up when the program starts, and the same seed
+always gives the same market.
+
+```bash
+go run . serve -companies 5000 -seed 2
+```
+
+| Companies | Option quotes a day | Time to make one day |
+|---|---|---|
+| 500 (the default) | about 430,000 | 0.1 seconds |
+| 5,000 | about 4.3 million | 2 seconds |
+
+It is meant to look like the data a real provider would supply:
+
+- Each company's price moves with the market, with its sector, and for its own reasons.
+- Volatility rises when the market falls. There are crashes, sector shocks and company news.
+- Options have a bid, an ask, a volume and an open interest. Many hardly trade, and the less
+  they trade, the wider apart the bid and ask are.
+- Index options are priced from the companies in the index, so the two agree with each other.
+- There are holidays, weekly expiries, and companies that are halted and have no price.
+
+Because the market is made up, the reason for every move is known. `go run . generate` saves
+the market as CSV files with an `answer_key` folder that lists those reasons. It is only for
+checking results, so data sources leave it out.
 
 ## How it fits together
 
 ```
- data sources             analysis                    ways to see it
- csvfolder  ─┐                                      ┌─ api ── web (React)
-             ├─ MarketSource ─► analysis.Service ───┤
- generate   ─┘  TradeSource     portfolio, pricing  └─ command line
+ data sources             analysis                       ways to see it
+ generate   ─┐                                         ┌─ market page
+             ├─ MarketSource ─► analysis.Service ─ api ┤
+ csvfolder  ─┘  TradeSource     overview, portfolio    └─ portfolio page
 ```
 
 The analysis never knows where its data came from, and the web pages never do any analysis.
@@ -44,72 +70,62 @@ The analysis never knows where its data came from, and the web pages never do an
 | Folder | Purpose |
 |---|---|
 | `internal/analysis` | The questions the program can answer, and the interfaces for its data |
-| `internal/portfolio` | Trades, positions and the daily value |
+| `internal/overview` | How every company and sector moved each day |
+| `internal/portfolio` | What a set of trades holds and is worth each day |
 | `internal/pricing` | Black-Scholes-Merton prices, checked against textbook examples |
-| `internal/market` | Dates, daily prices and the things that can be traded |
+| `internal/market` | Assets, dates, quotes and options |
+| `internal/generate` | Data source: the made-up market |
 | `internal/source/csvfolder` | Data source: a folder of CSV files |
-| `internal/generate` | Data source: a made-up year. Also makes the files in `data/` |
+| `internal/source/sourcetest` | Tests that any data source should pass |
 | `internal/api` | The analysis as JSON |
 | `web` | The React pages |
 
-### Adding a data source
+### Adding a data source, such as real data
 
-Write a type with these methods, in its own folder under `internal/source`. It can supply
-both, or only one.
+1. Write a type with the methods of `analysis.MarketSource`, in its own folder under
+   `internal/source`. Add `analysis.TradeSource` if it has trades too.
 
-```go
-Days(ctx context.Context) ([]market.Day, error)         // analysis.MarketSource
-Trades(ctx context.Context) ([]portfolio.Trade, error)  // analysis.TradeSource
+   ```go
+   Assets(ctx context.Context) ([]market.Asset, error)
+   Days(ctx context.Context) ([]market.Day, error)
+   Quotes(ctx context.Context, date market.Date, symbols ...string) (market.Quotes, error)
+   ```
+
+2. Go has no `implements` keyword, so add this line to have the compiler check it:
+
+   ```go
+   var _ analysis.MarketSource = YourType{}
+   ```
+
+3. Call `sourcetest.CheckMarket` from a test. It finds common mistakes, such as days out of
+   order, rates given as 4 instead of 0.04, or a bid above the ask.
+4. Add a case to `newService` in `main.go`. Nothing else changes.
+
+Leave out whatever is missing. The analysis copes with companies that did not trade and
+options without a quote. Closing prices must be adjusted for share splits.
+
+The `data` folder is a small example of the CSV format: 20 companies for 5 days.
+
+```bash
+go run . serve -source csv
 ```
 
-Go has no `implements` keyword, so add this line to have the compiler check it:
-
-```go
-var _ analysis.MarketSource = YourType{}
-```
-
-Then add a case to `service()` in `main.go`. Nothing else changes.
+Check the license before using real prices. Most exchanges do not allow them to be shared, so
+they should never be committed to this repository.
 
 ### Adding a kind of derivative
 
-Write a type with the three methods of `market.Instrument`. The portfolio code can then hold
-and value it. `market.Option` is the example to follow. The CSV files only have columns for
-options, so a data source that can supply the new type is needed too.
+Write a type with the methods of `market.Instrument`. The portfolio can then hold it. Use
+`market.Option` as the example. A data source that can supply it is needed too, because the
+CSV files only have columns for options.
 
-## The data
+## Where it is simpler than a real market
 
-**Everything in `data/` is made up.** It comes from `go run . generate -out data`, and a
-test fails if the files and the code stop matching.
-
-| File | Contents |
-|---|---|
-| `market.csv` | Index level, interest rate and dividend yield for 252 days |
-| `options.csv` | Closing price of every listed option, in index points |
-| `trades.csv` | The portfolio's trades. A negative quantity is a sale |
-| `answer_key.csv` | The hidden volatility, skew and crashes behind the prices |
-
-`answer_key.csv` is for checking results, so the data source interfaces leave it out. Together
-with `market.csv` it can rebuild every option price exactly, and a test confirms that.
-
-To use a different made-up year, without saving any files:
-
-```bash
-go run . serve -source generated -seed 2
-```
-
-In the made-up market, volatility tends to rise when the index falls, low strikes are more
-volatile than high ones, and a few sudden falls happen each year. The prices do not allow a
-risk-free profit, apart from rounding to the nearest 0.05.
-
-## Simplifications
-
-- One index, and options that can only be exercised at expiry.
-- One interest rate for every expiry, and a fixed dividend yield.
-- Only monthly options are listed, up to four expiries at a time.
-- Closing prices only. There are no bid and ask prices.
-- Weekends are the only days off.
-- Cash earns no interest.
-- An option worth less than 0.025 has a price of 0.
+- Every option can only be exercised at expiry. Real options on companies can be exercised
+  early.
+- Dividends are paid continuously, and there is one interest rate for every expiry.
+- Companies never join or leave the market, split their shares or merge.
+- Only closing prices and quotes, with nothing from during the day.
 
 ## License
 

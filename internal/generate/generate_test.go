@@ -102,7 +102,7 @@ func TestQuotesSurroundTheExactValue(t *testing.T) {
 		}
 		checked := 0
 		for _, c := range m.chains(day) {
-			err := c.each(func(o market.Option, value, _ float64) {
+			err := c.each(func(o market.Option, value, _, _ float64) {
 				checked++
 				if q := quotes[o]; q.Bid > value+1e-9 || q.Ask < value-1e-9 {
 					t.Errorf("%s is worth %g, but is quoted at %g to %g", o, value, q.Bid, q.Ask)

@@ -1,26 +1,72 @@
-// The shapes the Go server sends. See internal/api/api.go.
+// The shapes the Go server sends. See internal/api/json.go.
 
-export interface Day {
-  date: string; // 2025-01-31
-  index: number;
-  open: number; // different instruments held
-  positions: number; // dollars
-  cash: number;
-  total: number;
-  change: number;
+/** One asset's history. There is nothing on days when it did not trade. */
+export interface Asset {
+  symbol: string;
+  name: string;
+  sector: string; // empty for the index
+  closes: (number | null)[];
+  changes: (number | null)[]; // 0.01 is a rise of 1%
+}
+
+/** Every list has one entry for each day. */
+export interface Market {
+  dates: string[]; // 2025-01-31
+  rates: number[];
+  rising: number[]; // companies
+  falling: number[];
+  index: Asset;
+  sectors: { name: string; changes: (number | null)[] }[];
+}
+
+/** One company on one day. It has no close or change if it did not trade. */
+export interface Company {
+  symbol: string;
+  name: string;
+  sector: string;
+  close: number | null;
+  change: number | null;
+  size: number | null; // dollars
+}
+
+export interface Quote {
+  bid: number;
+  ask: number;
+  volume: number;
+  openInterest: number;
+}
+
+export interface OptionPair {
+  expiry: string;
+  strike: number;
+  call: Quote | null;
+  put: Quote | null;
 }
 
 export interface Position {
   instrument: string;
   quantity: number; // negative when sold
-  price: number; // index points
+  price: number; // points
   value: number; // dollars
+  stale: boolean; // the last known price, because there was no quote that day
+}
+
+export interface PortfolioDay {
+  date: string;
+  positions: Position[];
+  value: number; // dollars, like the rest
+  cash: number;
+  total: number;
+  change: number;
 }
 
 /** Where the pages get their data. Components never fetch anything themselves. */
 export interface DataClient {
-  days(signal: AbortSignal): Promise<Day[]>;
-  positions(date: string, signal: AbortSignal): Promise<Position[]>;
+  market(signal: AbortSignal): Promise<Market>;
+  asset(symbol: string, signal: AbortSignal): Promise<Asset>;
+  companies(date: string, signal: AbortSignal): Promise<Company[]>;
+  options(date: string, symbol: string, signal: AbortSignal): Promise<OptionPair[]>;
+  portfolio(signal: AbortSignal): Promise<PortfolioDay[]>;
 }
 
 async function getJSON<T>(address: string, signal: AbortSignal): Promise<T> {
@@ -33,6 +79,9 @@ async function getJSON<T>(address: string, signal: AbortSignal): Promise<T> {
 }
 
 export const serverClient: DataClient = {
-  days: signal => getJSON("/api/days", signal),
-  positions: (date, signal) => getJSON(`/api/days/${date}/positions`, signal),
+  market: signal => getJSON("/api/market", signal),
+  asset: (symbol, signal) => getJSON(`/api/assets/${encodeURIComponent(symbol)}`, signal),
+  companies: (date, signal) => getJSON(`/api/days/${date}/companies`, signal),
+  options: (date, symbol, signal) => getJSON(`/api/days/${date}/options/${encodeURIComponent(symbol)}`, signal),
+  portfolio: signal => getJSON("/api/portfolio", signal),
 };

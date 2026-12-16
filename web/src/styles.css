@@ -7,6 +7,10 @@
   --grid: light-dark(#e7e7e7, #303030);
   --axis: light-dark(#c2c2c2, #474747);
   --series: light-dark(#257de0, #338ced);
+  /* The market map: red is down, gray is no change and blue is up. */
+  --down: light-dark(#ec4647, #eb6263);
+  --same: light-dark(#e4e4e4, #383838);
+  --up: light-dark(#2370cd, #338ced);
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--text);
   background: var(--page);
@@ -15,8 +19,14 @@
 body { margin: 0; }
 main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 16px; }
 main > * { min-width: 0; }
-h1 { margin: 0 0 8px; font-size: 24px; }
+h1 { margin: 0; font-size: 24px; }
 h2 { margin: 0; font-size: 18px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; margin-bottom: 8px; }
+nav { display: flex; gap: 16px; }
+nav a { padding: 4px 0; color: var(--text-quiet); text-decoration: none; border-bottom: 2px solid transparent; }
+nav a:hover { color: var(--text); }
+nav a[aria-current] { color: var(--text); border-color: var(--series); }
 
 .card, .tile { background: var(--surface); border: 1px solid var(--grid); border-radius: 10px; }
 .card { padding: 20px; }
@@ -42,29 +52,58 @@ button.tile:hover { border-color: var(--axis); }
 .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .area { fill: var(--series); opacity: 0.1; }
 .marker { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
-/* The index is background to the portfolio, so it stays gray. */
-.context .line { stroke: var(--text-quiet); }
-.context .marker { fill: var(--text-quiet); }
 
-.day-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-.day-header div { display: flex; gap: 8px; }
-.day-header button {
+.map { margin: 0; }
+.map figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-bottom: 8px; color: var(--text-quiet); }
+.map .readout strong { color: var(--text); font-weight: 600; }
+.map svg { display: block; }
+.map .sector { fill: var(--text-quiet); font-size: 12px; }
+.map .company { cursor: pointer; }
+.map .company text { fill: var(--on-step); font-size: 11px; text-anchor: middle; pointer-events: none; }
+.map .company rect { fill: var(--step); }
+.map .company .target { fill: transparent; }
+.map .company:hover rect:not(.target) { filter: brightness(1.08); }
+.map .company .selected { stroke: var(--text); stroke-width: 2; }
+.legend { display: flex; align-items: center; gap: 2px; }
+.swatch { width: 18px; height: 12px; border-radius: 2px; background: var(--step); }
+.swatch:first-of-type { margin-left: 6px; }
+.swatch:last-of-type { margin-right: 6px; }
+.step-3 { --step: var(--down); --on-step: light-dark(#191919, #191919); }
+.step-2 { --step: color-mix(in oklab, var(--down) 60%, var(--same)); --on-step: var(--text); }
+.step-1 { --step: color-mix(in oklab, var(--down) 28%, var(--same)); --on-step: var(--text); }
+.step0 { --step: var(--same); --on-step: var(--text); }
+.step1 { --step: color-mix(in oklab, var(--up) 28%, var(--same)); --on-step: var(--text); }
+.step2 { --step: color-mix(in oklab, var(--up) 60%, var(--same)); --on-step: var(--text); }
+.step3 { --step: var(--up); --on-step: light-dark(#ffffff, #191919); }
+.stepnone { --step: var(--page); --on-step: var(--text-quiet); }
+
+.card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.card-header div { display: flex; gap: 8px; }
+.card-header button {
   padding: 6px 12px; border: 1px solid var(--axis); border-radius: 6px;
   color: inherit; background: none; font: inherit;
 }
-.day-header button:hover:enabled { background: var(--page); }
-.day-header button:disabled { color: var(--text-quiet); border-color: var(--grid); cursor: default; }
-.day-facts { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 16px 0; }
-.day-facts dt { color: var(--text-quiet); }
-.day-facts dd { margin: 0; font-weight: 600; }
+.card-header button:hover:enabled { background: var(--page); }
+.card-header button:disabled { color: var(--text-quiet); border-color: var(--grid); cursor: default; }
+.facts { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 16px 0; }
+.facts dt { color: var(--text-quiet); }
+.facts dd { margin: 0; font-weight: 600; }
 
 .scroll { overflow-x: auto; }
 .stale { opacity: 0.5; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-caption { padding-bottom: 4px; color: var(--text-quiet); text-align: left; }
 th, td { padding: 6px 12px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
 th:first-child { padding-left: 0; text-align: left; font-weight: 400; }
 td:last-child, th:last-child { padding-right: 0; }
 thead th, thead th:first-child { color: var(--text-quiet); font-weight: 400; }
 summary { cursor: pointer; }
-summary + .scroll { max-height: 420px; margin-top: 12px; overflow-y: auto; }
+.tall thead { position: sticky; top: 0; background: var(--surface); }
+.tall { position: relative; max-height: 420px; overflow-y: auto; }
+.current th, .current td { background: light-dark(#eef4fd, #1d2a3a); }
+.link { padding: 0; border: 0; color: inherit; background: none; font: inherit; text-decoration: underline; text-decoration-color: var(--axis); }
+input, select { padding: 6px 10px; border: 1px solid var(--axis); border-radius: 6px; color: inherit; background: var(--surface); font: inherit; }
+summary + input { width: min(100%, 320px); box-sizing: border-box; margin-top: 12px; }
+.expiry { display: block; margin: 20px 0 12px; }
+.options thead th, .options tbody th { text-align: center; }
+.options tbody th { font-weight: 600; }
+.options td:last-child { padding-right: 12px; }

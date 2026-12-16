@@ -96,6 +96,26 @@ func TestResponses(t *testing.T) {
 	}
 }
 
+func TestCompaniesKeepTheSameOrderEveryDay(t *testing.T) {
+	company := func(symbol string, closes ...float64) overview.Asset {
+		return overview.Asset{
+			Asset:  market.Asset{Symbol: symbol, Sector: "Banks", SharesOutstanding: 1},
+			Closes: closes, Changes: make([]float64, len(closes)),
+		}
+	}
+	growing := func() fake { // B overtakes A
+		return fake{overview: overview.Overview{
+			Dates: []market.Date{20_094, 20_095}, Assets: []overview.Asset{company("A", 5, 6), company("B", 1, 9)},
+		}}
+	}
+	for _, date := range []string{"2025-01-06", "2025-01-07"} {
+		_, body := get(growing(), t.TempDir(), "/api/days/"+date+"/companies")
+		if a, b := strings.Index(body, `"symbol":"A"`), strings.Index(body, `"symbol":"B"`); b > a {
+			t.Errorf("%s: the company that ends largest should come first: %s", date, body)
+		}
+	}
+}
+
 func TestServesWebPages(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("the page"), 0o644); err != nil {

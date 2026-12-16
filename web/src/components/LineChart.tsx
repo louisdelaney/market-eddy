@@ -1,11 +1,12 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { formatDate, formatMonth } from "../format";
 import { axisTicks, linear, monthStarts } from "../scale";
+import { useWidth } from "../useWidth";
 
 interface Props {
   title: string;
   dates: string[];
-  values: number[];
+  values: (number | null)[]; // with nothing on days without a price
   height: number;
   formatAxis: (value: number) => string;
   formatValue: (value: number) => string;
@@ -13,30 +14,34 @@ interface Props {
   fromZero?: boolean;
   selected: number;
   onSelect: (i: number) => void;
-  /** Shared between charts, so that pointing at one shows the same day on the others. */
-  hovered: number | undefined;
-  onHover: (i: number | undefined) => void;
 }
 
 const margin = { top: 12, right: 16, bottom: 24, left: 56 };
 
 export function LineChart(props: Props) {
-  const { title, dates, values, height, formatAxis, formatValue, fromZero, selected, onSelect, hovered, onHover } = props;
+  const { title, dates, values, height, formatAxis, formatValue, fromZero, selected, onSelect } = props;
+  const [hovered, setHovered] = useState<number>();
   const titleId = useId();
   const [frame, width] = useWidth();
   const last = dates.length - 1;
 
-  const range = fromZero ? [0, ...values] : values;
+  const known = values.filter(value => value !== null);
+  const range = fromZero || known.length === 0 ? [0, ...known] : known;
   const ticks = axisTicks(Math.min(...range), Math.max(...range), height / 40); // a line about every 40 pixels
   const right = Math.max(width - margin.right, margin.left + 1);
   const bottom = height - margin.bottom;
   const x = linear([0, last], [margin.left, right]);
   const y = linear([ticks[0]!, ticks[ticks.length - 1]!], [bottom, margin.top]);
 
-  const line = values.map((value, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(value).toFixed(1)}`).join("");
+  // The line breaks where a value is missing.
+  const line = values.map((value, i) => (
+    value === null ? "" : `${(values[i - 1] ?? null) === null ? "M" : "L"}${x(i).toFixed(1)},${y(value).toFixed(1)}`
+  )).join("");
   const months = monthStarts(dates);
   const everyMonth = width / Math.max(months.length, 1) > 44;
   const shown = hovered ?? selected;
+  const shownValue = values[shown] ?? null;
+  const describe = (value: number | null) => (value === null ? "No price" : formatValue(value));
 
   const dayAt = (event: PointerEvent<SVGSVGElement>) => {
     const position = event.clientX - event.currentTarget.getBoundingClientRect().left;
@@ -52,11 +57,11 @@ export function LineChart(props: Props) {
   };
 
   return (
-    <figure className={fromZero ? "chart" : "chart context"}>
+    <figure className="chart">
       <figcaption>
         <span id={titleId}>{title}</span>
         <span className="readout">
-          <strong>{formatValue(values[shown]!)}</strong> {formatDate(dates[shown]!)}
+          <strong>{describe(shownValue)}</strong> {formatDate(dates[shown]!)}
         </span>
       </figcaption>
       <div ref={frame}>
@@ -64,8 +69,8 @@ export function LineChart(props: Props) {
           <svg
             width={width} height={height} tabIndex={0} role="slider" aria-labelledby={titleId}
             aria-valuemin={0} aria-valuemax={last} aria-valuenow={selected}
-            aria-valuetext={`${formatDate(dates[selected]!)}: ${formatValue(values[selected]!)}`}
-            onKeyDown={onKeyDown} onPointerMove={event => onHover(dayAt(event))} onPointerLeave={() => onHover(undefined)}
+            aria-valuetext={`${formatDate(dates[selected]!)}: ${describe(values[selected] ?? null)}`}
+            onKeyDown={onKeyDown} onPointerMove={event => setHovered(dayAt(event))} onPointerLeave={() => setHovered(undefined)}
             onClick={event => onSelect(dayAt(event as PointerEvent<SVGSVGElement>))}
           >
             {ticks.map(tick => (
@@ -80,22 +85,10 @@ export function LineChart(props: Props) {
             {fromZero && <path className="area" d={`${line}L${x(last)},${y(0)}L${x(0)},${y(0)}Z`} />}
             <path className="line" d={line} />
             <line className="crosshair" x1={x(shown)} x2={x(shown)} y1={margin.top} y2={bottom} />
-            <circle className="marker" cx={x(shown)} cy={y(values[shown]!)} r={5} />
+            {shownValue !== null && <circle className="marker" cx={x(shown)} cy={y(shownValue)} r={5} />}
           </svg>
         )}
       </div>
     </figure>
   );
-}
-
-/** Measures an element, so the chart can be drawn at its real size and text never stretches. */
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry!.contentRect.width)));
-    observer.observe(ref.current!);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
 }

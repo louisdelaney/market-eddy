@@ -2,6 +2,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -93,6 +94,10 @@ func (s server) companies(r *http.Request) ([]companyJSON, error) {
 	if day < 0 {
 		return nil, fmt.Errorf("%w for %s", market.ErrNoData, date)
 	}
+	// Largest first by their final size, so that the order is the same for every day.
+	slices.SortStableFunc(o.Assets, func(a, b overview.Asset) int {
+		return cmp.Compare(b.Size(len(o.Dates)-1), a.Size(len(o.Dates)-1))
+	})
 	companies := []companyJSON{} // not nil, so that none is [] and not null
 	for _, a := range o.Assets {
 		if !a.IsIndex() {

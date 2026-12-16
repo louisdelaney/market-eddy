@@ -95,8 +95,9 @@ type chain struct {
 	random   *rand.Rand
 }
 
-// each visits every listed option with its exact value, before any trading costs.
-func (c chain) each(visit func(o market.Option, value, distance float64)) error {
+// each visits every listed option with its exact value, before any trading costs. It also
+// gives how far away the strike is, and how far the price typically moves before expiry.
+func (c chain) each(visit func(o market.Option, value, away, typical float64)) error {
 	price, step := c.price(c.day), strikeStep(c.price(0))
 	for _, l := range c.listings {
 		years := c.today.Date.YearsUntil(l.expiry)
@@ -119,15 +120,14 @@ func (c chain) each(visit func(o market.Option, value, distance float64)) error 
 			if years > 0 {
 				in.Volatility = c.smile.volatility(in.Strike, forward, years, variance)
 			}
-			// How many typical moves away the strike is.
-			distance := math.Log(in.Strike/forward) / max(0.01, math.Sqrt(variance))
+			away := math.Log(in.Strike / forward)
 			for _, kind := range []pricing.Kind{pricing.Call, pricing.Put} {
 				in.Kind = kind
 				value, err := pricing.Value(in)
 				if err != nil {
 					return err
 				}
-				visit(market.Option{Asset: c.asset.Symbol, Expiry: l.expiry, Strike: in.Strike, Kind: kind}, value, distance)
+				visit(market.Option{Asset: c.asset.Symbol, Expiry: l.expiry, Strike: in.Strike, Kind: kind}, value, away, math.Sqrt(variance))
 			}
 		}
 	}
@@ -139,17 +139,24 @@ func (c chain) each(visit func(o market.Option, value, distance float64)) error 
 // and they expire soon, and the less they trade, the wider apart the bid and ask are.
 func (c chain) addQuotes(quotes market.Quotes) error {
 	quiet := clamp(math.Pow(2e5/c.activity, 0.3), 0.5, 4)
-	return c.each(func(o market.Option, value, distance float64) {
-		gap := tick(value) + quiet*(0.01+0.02*value)*(1+min(distance*distance/4, 3))
+	price := c.price(c.day)
+	return c.each(func(o market.Option, value, away, typical float64) {
+		distance := away / max(typical, 0.01)
+		// The uncertain part of the value is harder to price than what it would pay out today.
+		certain := min(value, o.Payoff(price))
+		uncertain := value - certain
+		gap := tick(value) + quiet*(0.01+0.02*uncertain+0.002*certain)*(1+min(distance*distance/4, 3))
 		below := gap * between(c.random, 0.3, 0.7)
 		bid := max(0, math.Floor((value-below)/tick(value-below))*tick(value-below))
 		ask := math.Ceil((value+gap-below)/tick(value)) * tick(value)
 
-		expected := 0.015 * c.activity * math.Exp(-distance*distance/2) / (1 + 12*c.today.Date.YearsUntil(o.Expiry))
+		busy := 0.015 * c.activity / (1 + 12*c.today.Date.YearsUntil(o.Expiry))
+		// Open interest builds up over months, so it covers strikes that no longer trade.
+		built := away / max(typical, 0.1)
 		quotes[o] = market.Quote{
 			Bid: round(bid, 2), Ask: round(ask, 2),
-			Volume:       around(c.random, expected, 1.2),
-			OpenInterest: around(c.random, 8*expected, 0.8),
+			Volume:       around(c.random, busy*math.Exp(-distance*distance/2), 1.2),
+			OpenInterest: around(c.random, 8*busy*math.Exp(-built*built/2), 0.8),
 		}
 	})
 }
