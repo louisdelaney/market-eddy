@@ -1,4 +1,4 @@
-// Package pricing values European index options with the Black-Scholes-Merton formula.
+// Package pricing values European options with the Black-Scholes-Merton formula.
 package pricing
 
 import (
@@ -17,7 +17,7 @@ const (
 // meaning 5%, and both rates are continuously compounded.
 type Inputs struct {
 	Kind          Kind
-	Index         float64
+	Price         float64 // of the asset the option is on
 	Strike        float64
 	Years         float64 // until expiry
 	Rate          float64
@@ -25,12 +25,12 @@ type Inputs struct {
 	Volatility    float64
 }
 
-// Price returns the value of one option, in index points.
-func Price(in Inputs) (float64, error) {
+// Value returns what one option is worth, in the same units as the asset price.
+func Value(in Inputs) (float64, error) {
 	if err := in.validate(); err != nil {
 		return 0, err
 	}
-	index := in.Index * math.Exp(-in.DividendYield*in.Years)
+	asset := in.Price * math.Exp(-in.DividendYield*in.Years)
 	strike := in.Strike * math.Exp(-in.Rate*in.Years)
 	sign := 1.0
 	if in.Kind == Put {
@@ -39,15 +39,15 @@ func Price(in Inputs) (float64, error) {
 
 	spread := in.Volatility * math.Sqrt(in.Years)
 	if spread == 0 { // nothing is uncertain, so only the difference in value is left
-		return math.Max(0, sign*(index-strike)), nil
+		return math.Max(0, sign*(asset-strike)), nil
 	}
-	d1 := math.Log(index/strike)/spread + spread/2
+	d1 := math.Log(asset/strike)/spread + spread/2
 	d2 := d1 - spread
-	return sign * (index*normalCDF(sign*d1) - strike*normalCDF(sign*d2)), nil
+	return sign * (asset*normalCDF(sign*d1) - strike*normalCDF(sign*d2)), nil
 }
 
 func (in Inputs) validate() error {
-	for _, v := range []float64{in.Index, in.Strike, in.Years, in.Rate, in.DividendYield, in.Volatility} {
+	for _, v := range []float64{in.Price, in.Strike, in.Years, in.Rate, in.DividendYield, in.Volatility} {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return fmt.Errorf("pricing inputs must be ordinary numbers: %+v", in)
 		}
@@ -55,8 +55,8 @@ func (in Inputs) validate() error {
 	switch {
 	case in.Kind != Call && in.Kind != Put:
 		return fmt.Errorf("unknown option kind %q", in.Kind)
-	case in.Index <= 0 || in.Strike <= 0:
-		return fmt.Errorf("index and strike must be positive, got %g and %g", in.Index, in.Strike)
+	case in.Price <= 0 || in.Strike <= 0:
+		return fmt.Errorf("price and strike must be positive, got %g and %g", in.Price, in.Strike)
 	case in.Years < 0 || in.Volatility < 0:
 		return fmt.Errorf("time and volatility cannot be negative, got %g and %g", in.Years, in.Volatility)
 	}

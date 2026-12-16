@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,24 +11,27 @@ import (
 	"strings"
 	"testing"
 
-	"derivatives-analysis/internal/analysis"
 	"derivatives-analysis/internal/market"
+	"derivatives-analysis/internal/overview"
 	"derivatives-analysis/internal/portfolio"
 	"derivatives-analysis/internal/pricing"
 )
 
 // fake stands in for the real analysis.
 type fake struct {
-	days      []analysis.Day
-	positions []portfolio.Position
+	overview  overview.Overview
+	options   []overview.OptionPair
+	portfolio []portfolio.Day
 	err       error
 }
 
-func (f fake) Days(context.Context) ([]analysis.Day, error) { return f.days, f.err }
+func (f fake) Overview(context.Context) (overview.Overview, error) { return f.overview, f.err }
 
-func (f fake) Positions(context.Context, market.Date) ([]portfolio.Position, error) {
-	return f.positions, f.err
+func (f fake) Options(context.Context, market.Date, string) ([]overview.OptionPair, error) {
+	return f.options, f.err
 }
+
+func (f fake) Portfolio(context.Context) ([]portfolio.Day, error) { return f.portfolio, f.err }
 
 func get(a Analysis, webFolder, address string) (status int, body string) {
 	w := httptest.NewRecorder()
@@ -36,11 +40,23 @@ func get(a Analysis, webFolder, address string) (status int, body string) {
 }
 
 func TestResponses(t *testing.T) {
-	day := analysis.Day{DayValue: portfolio.DayValue{
-		Date: 20_000, Open: 2, Positions: 9_400, Cash: -6_750, Total: 2_650, Change: -50.5,
-	}, Index: 5012.34}
-	position := portfolio.Position{
-		Instrument: market.Option{Expiry: 20_010, Strike: 5000, Kind: pricing.Call}, Quantity: -3, Price: 12, Value: -3_600,
+	none := math.NaN()
+	// Bank A was halted on the second day.
+	small := fake{overview: overview.Overview{
+		Dates: []market.Date{20_094, 20_095}, Rates: []float64{0.04, 0.041}, Rising: []int{0, 0}, Falling: []int{0, 0},
+		Assets: []overview.Asset{
+			{Asset: market.Asset{Symbol: "IDX", Name: "The index"}, Closes: []float64{500, 510}, Changes: []float64{none, 0.02}},
+			{Asset: market.Asset{Symbol: "A", Name: "Bank A", Sector: "Banks", SharesOutstanding: 10},
+				Closes: []float64{20, none}, Changes: []float64{none, none}},
+		},
+		Sectors: []overview.Sector{{Name: "Banks", Changes: []float64{none, none}}},
+	}}
+	pair := overview.OptionPair{Expiry: 20_104, Strike: 22.5, Call: &market.Quote{Bid: 1, Ask: 1.1, Volume: 7, OpenInterest: 90}}
+	day := portfolio.Day{
+		Date: 20_094, Value: -3_600, Cash: 6_250, Total: 2_650, Change: -50.5,
+		Positions: []portfolio.Position{{
+			Instrument: market.Option{Asset: "A", Expiry: 20_104, Strike: 22.5, Kind: pricing.Call}, Quantity: -3, Price: 12, Value: -3_600, Stale: true,
+		}},
 	}
 	for _, tt := range []struct {
 		name, address string
@@ -48,16 +64,27 @@ func TestResponses(t *testing.T) {
 		status        int
 		body          string
 	}{
-		{"days", "/api/days", fake{days: []analysis.Day{day}}, 200,
-			`[{"date":"2024-10-04","index":5012.34,"open":2,"positions":9400,"cash":-6750,"total":2650,"change":-50.5}]`},
-		{"positions", "/api/days/2024-10-04/positions", fake{positions: []portfolio.Position{position}}, 200,
-			`[{"instrument":"2024-10-14 5000 call","quantity":-3,"price":12,"value":-3600}]`},
-		{"nothing held", "/api/days/2024-10-04/positions", fake{}, 200, `[]`},
-		{"not a date", "/api/days/yesterday/positions", fake{}, 400, `{"error":"\"yesterday\" is not a date"}`},
-		{"no data that day", "/api/days/2024-10-05/positions", fake{err: portfolio.ErrNoMarketData}, 404,
-			`{"error":"no market data"}`},
+		{"market", "/api/market", small, 200,
+			`{"dates":["2025-01-06","2025-01-07"],"rates":[0.04,0.041],"rising":[0,0],"falling":[0,0],` +
+				`"index":{"symbol":"IDX","name":"The index","sector":"","closes":[500,510],"changes":[null,0.02]},` +
+				`"sectors":[{"name":"Banks","changes":[null,null]}]}`},
+		{"empty market", "/api/market", fake{}, 404, `{"error":"no market data: there are no days, or there is no index"}`},
+		{"asset", "/api/assets/A", small, 200,
+			`{"symbol":"A","name":"Bank A","sector":"Banks","closes":[20,null],"changes":[null,null]}`},
+		{"unknown asset", "/api/assets/B", small, 404, `{"error":"no market data for \"B\""}`},
+		{"companies", "/api/days/2025-01-06/companies", small, 200,
+			`[{"symbol":"A","name":"Bank A","sector":"Banks","close":20,"change":null,"size":200}]`},
+		{"halted company", "/api/days/2025-01-07/companies", small, 200,
+			`[{"symbol":"A","name":"Bank A","sector":"Banks","close":null,"change":null,"size":200}]`},
+		{"day off", "/api/days/2025-01-11/companies", small, 404, `{"error":"no market data for 2025-01-11"}`},
+		{"not a date", "/api/days/yesterday/companies", small, 400, `{"error":"bad request: \"yesterday\" is not a date"}`},
+		{"options", "/api/days/2025-01-06/options/A", fake{options: []overview.OptionPair{pair}}, 200,
+			`[{"expiry":"2025-01-16","strike":22.5,"call":{"bid":1,"ask":1.1,"volume":7,"openInterest":90},"put":null}]`},
+		{"portfolio", "/api/portfolio", fake{portfolio: []portfolio.Day{day}}, 200,
+			`[{"date":"2025-01-06","positions":[{"instrument":"A 2025-01-16 22.5 call","quantity":-3,"price":12,"value":-3600,"stale":true}],` +
+				`"value":-3600,"cash":6250,"total":2650,"change":-50.5}]`},
 		{"unknown address", "/api/nothing", fake{}, 404, `{"error":"no such address"}`},
-		{"broken source", "/api/days", fake{err: errors.New("secret detail")}, 500,
+		{"broken source", "/api/market", fake{err: errors.New("secret detail")}, 500,
 			`{"error":"something went wrong; the server's log has the details"}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

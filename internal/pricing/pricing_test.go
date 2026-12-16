@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-func price(t *testing.T, in Inputs) float64 {
+func value(t *testing.T, in Inputs) float64 {
 	t.Helper()
-	p, err := Price(in)
+	v, err := Value(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return v
 }
 
 // Textbook examples, to the number of decimals each book prints.
@@ -35,23 +35,23 @@ func TestPublishedValues(t *testing.T) {
 	} {
 		t.Run(tt.source, func(t *testing.T) {
 			scale := math.Pow(10, float64(tt.decimals))
-			if got := price(t, tt.in); math.Round(got*scale) != math.Round(tt.want*scale) {
+			if got := value(t, tt.in); math.Round(got*scale) != math.Round(tt.want*scale) {
 				t.Errorf("got %.6f, want %v", got, tt.want)
 			}
 		})
 	}
 }
 
-// Buying a call and selling a put must cost the same as the index minus the strike,
+// Buying a call and selling a put must cost the same as the asset minus the strike,
 // both in today's money. This holds whatever the volatility is.
 func TestPutCallParity(t *testing.T) {
 	for _, strike := range []float64{3000, 4500, 5000, 5500, 8000} {
 		for _, years := range []float64{0, 1.0 / 365, 0.25, 2} {
 			for _, volatility := range []float64{0, 0.05, 0.2, 0.9} {
 				in := Inputs{Call, 5000, strike, years, 0.04, 0.015, volatility}
-				call := price(t, in)
+				call := value(t, in)
 				in.Kind = Put
-				put := price(t, in)
+				put := value(t, in)
 				want := 5000*math.Exp(-0.015*years) - strike*math.Exp(-0.04*years)
 				if math.Abs(call-put-want) > 1e-9 {
 					t.Errorf("strike %g, %g years, volatility %g: gap of %g", strike, years, volatility, call-put-want)
@@ -66,7 +66,7 @@ func TestValueAtExpiry(t *testing.T) {
 		kind         Kind
 		strike, want float64
 	}{{Call, 4900, 100}, {Call, 5100, 0}, {Put, 4900, 0}, {Put, 5100, 100}} {
-		if got := price(t, Inputs{tt.kind, 5000, tt.strike, 0, 0.04, 0.015, 0.2}); got != tt.want {
+		if got := value(t, Inputs{tt.kind, 5000, tt.strike, 0, 0.04, 0.015, 0.2}); got != tt.want {
 			t.Errorf("%s at %g: got %g, want %g", tt.kind, tt.strike, got, tt.want)
 		}
 	}
@@ -76,7 +76,7 @@ func TestRejectsBadInputs(t *testing.T) {
 	good := Inputs{Call, 5000, 5000, 1, 0.04, 0.015, 0.2}
 	for name, change := range map[string]func(*Inputs){
 		"unknown kind":        func(in *Inputs) { in.Kind = "swap" },
-		"zero index":          func(in *Inputs) { in.Index = 0 },
+		"zero price":          func(in *Inputs) { in.Price = 0 },
 		"negative strike":     func(in *Inputs) { in.Strike = -1 },
 		"already expired":     func(in *Inputs) { in.Years = -0.1 },
 		"negative volatility": func(in *Inputs) { in.Volatility = -0.1 },
@@ -84,7 +84,7 @@ func TestRejectsBadInputs(t *testing.T) {
 	} {
 		in := good
 		change(&in)
-		if _, err := Price(in); err == nil {
+		if _, err := Value(in); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}

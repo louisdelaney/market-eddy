@@ -25,25 +25,11 @@ func (d Date) time() time.Time { return time.Unix(int64(d)*24*60*60, 0).UTC() }
 
 func (d Date) String() string { return d.time().Format(time.DateOnly) }
 
-func (d Date) Weekend() bool {
-	weekday := d.time().Weekday()
-	return weekday == time.Saturday || weekday == time.Sunday
-}
+func (d Date) Weekday() time.Weekday { return d.time().Weekday() }
+
+func (d Date) Year() int { return d.time().Year() }
+
+func (d Date) Month() time.Month { return d.time().Month() }
 
 // YearsUntil returns the time to a later date, counting 365 days to a year.
 func (d Date) YearsUntil(later Date) float64 { return float64(later-d) / 365 }
-
-// MonthlyExpiries returns the next n monthly expiry dates, including today if it is one.
-// Monthly options expire on the third Friday.
-func (d Date) MonthlyExpiries(n int) []Date {
-	var expiries []Date
-	year, month, _ := d.time().Date()
-	for ; len(expiries) < n; month++ {
-		first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
-		daysToFriday := (int(time.Friday) - int(first.Weekday()) + 7) % 7
-		if expiry := NewDate(first.Date()) + Date(daysToFriday+14); expiry >= d {
-			expiries = append(expiries, expiry)
-		}
-	}
-	return expiries
-}

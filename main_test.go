@@ -3,54 +3,74 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 
-	"derivatives-analysis/internal/analysis"
+	"derivatives-analysis/internal/source/csvfolder"
+	"derivatives-analysis/internal/source/sourcetest"
 )
 
 // The committed data must be what the code makes, so the two can never drift apart.
 func TestCommittedDataIsUpToDate(t *testing.T) {
 	fresh := t.TempDir()
-	if err := writeYear(1, fresh); err != nil {
+	if err := saveMarket(sample, fresh); err != nil {
 		t.Fatal(err)
 	}
-	files, err := os.ReadDir(fresh)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		want, err := os.ReadFile(filepath.Join(fresh, f.Name()))
+	files := func(folder string) map[string][]byte {
+		contents := map[string][]byte{}
+		err := fs.WalkDir(os.DirFS(folder), ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			contents[path], err = os.ReadFile(filepath.Join(folder, path))
+			return err
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := os.ReadFile(filepath.Join("data", f.Name()))
-		if err != nil {
-			t.Fatal(err)
+		return contents
+	}
+	want, got := files(fresh), files("data")
+	for path := range want {
+		if !bytes.Equal(got[path], want[path]) {
+			t.Errorf("data/%s is out of date: run `go run . generate -out data`", path)
 		}
-		if !bytes.Equal(got, want) {
-			t.Errorf("data/%s is out of date: run `go run . generate -out data`", f.Name())
+	}
+	for path := range got {
+		if want[path] == nil {
+			t.Errorf("data/%s is not made by the code, so delete it", path)
 		}
 	}
 }
 
-// Both sources hold the same year, so swapping one for the other must change nothing.
+func TestCommittedDataKeepsToTheRules(t *testing.T) {
+	folder := csvfolder.New("data")
+	sourcetest.CheckMarket(t, folder)
+	sourcetest.CheckTrades(t, folder, folder)
+}
+
+// Both sources hold the same market, so swapping one for the other must change nothing.
 func TestSourcesAreInterchangeable(t *testing.T) {
-	days := func(kind string) []analysis.Day {
-		dir, seed := "data", uint64(1)
-		service, err := sourceFlags{&kind, &dir, &seed}.service()
+	results := func(source string) string {
+		service, err := newService(source, "data", sample)
 		if err != nil {
 			t.Fatal(err)
 		}
-		days, err := service.Days(context.Background())
+		ctx := context.Background()
+		overview, err := service.Overview(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return days
+		portfolio, err := service.Portfolio(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(overview, portfolio) // as text, because NaN never equals NaN
 	}
-	if !reflect.DeepEqual(days("csv"), days("generated")) {
+	if results("csv") != results("generated") {
 		t.Error("the csv and generated sources gave different results")
 	}
 }

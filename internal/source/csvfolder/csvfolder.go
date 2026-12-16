@@ -2,9 +2,10 @@
 package csvfolder
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,19 +19,23 @@ import (
 )
 
 const (
-	marketFile  = "market.csv"
-	optionsFile = "options.csv"
-	tradesFile  = "trades.csv"
+	assetsFile    = "assets.csv"
+	daysFile      = "days.csv"
+	closesFile    = "closes.csv"
+	tradesFile    = "trades.csv"
+	optionsFolder = "options" // one file for each day, such as 2025-01-02.csv
 )
 
 var (
-	marketHeader  = []string{"date", "index", "rate", "dividend_yield"}
-	optionsHeader = []string{"date", "expiry", "strike", "kind", "price"}
-	tradesHeader  = []string{"trade_id", "date", "expiry", "strike", "kind", "quantity", "price"}
+	assetsHeader  = []string{"symbol", "name", "sector", "shares_outstanding", "dividend_yield"}
+	daysHeader    = []string{"date", "rate"}
+	closesHeader  = []string{"date", "symbol", "close"}
+	optionsHeader = []string{"symbol", "expiry", "strike", "kind", "bid", "ask", "volume", "open_interest"}
+	tradesHeader  = []string{"trade_id", "date", "symbol", "expiry", "strike", "kind", "quantity", "price"}
 )
 
-// Folder supplies both market data and trades. It reads the files again on every call, so
-// edits show up straight away.
+// Folder supplies both a market and trades. It reads the files again on every call, so edits
+// show up straight away.
 type Folder struct{ path string }
 
 func New(path string) Folder { return Folder{path} }
@@ -41,10 +46,30 @@ var (
 	_ analysis.TradeSource  = Folder{}
 )
 
+// Assets implements analysis.MarketSource.
+func (f Folder) Assets(context.Context) ([]market.Asset, error) {
+	var assets []market.Asset
+	err := csvfile.Read(f.file(assetsFile), assetsHeader, func(row []string) error {
+		n, err := csvfile.Numbers(row[3:]...)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(assets, func(a market.Asset) bool { return a.Symbol == row[0] }) {
+			return fmt.Errorf("%s is listed twice", row[0])
+		}
+		assets = append(assets, market.Asset{
+			Symbol: row[0], Name: row[1], Sector: row[2], SharesOutstanding: n[0], DividendYield: n[1],
+		})
+		return nil
+	})
+	return assets, err
+}
+
 // Days implements analysis.MarketSource.
 func (f Folder) Days(context.Context) ([]market.Day, error) {
 	var days []market.Day
-	err := csvfile.Read(filepath.Join(f.path, marketFile), marketHeader, func(row []string) error {
+	byDate := map[string]market.Day{}
+	err := csvfile.Read(f.file(daysFile), daysHeader, func(row []string) error {
 		date, err := market.ParseDate(row[0])
 		if err != nil {
 			return err
@@ -52,44 +77,31 @@ func (f Folder) Days(context.Context) ([]market.Day, error) {
 		if len(days) > 0 && date <= days[len(days)-1].Date {
 			return fmt.Errorf("%s is out of order", date)
 		}
-		n, err := csvfile.Numbers(row[1:]...)
+		rate, err := csvfile.Numbers(row[1])
 		if err != nil {
 			return err
 		}
-		days = append(days, market.Day{
-			Date: date, Index: n[0], Rate: n[1], DividendYield: n[2], Prices: map[market.Instrument]float64{},
-		})
+		day := market.Day{Date: date, Rate: rate[0], Closes: map[string]float64{}}
+		days = append(days, day)
+		byDate[row[0]] = day
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	byDate := map[market.Date]market.Day{}
-	for _, d := range days {
-		byDate[d.Date] = d
-	}
-	err = csvfile.Read(filepath.Join(f.path, optionsFile), optionsHeader, func(row []string) error {
-		date, err := market.ParseDate(row[0])
-		if err != nil {
-			return err
-		}
-		day, ok := byDate[date]
+	err = csvfile.Read(f.file(closesFile), closesHeader, func(row []string) error {
+		day, ok := byDate[row[0]]
 		if !ok {
-			return fmt.Errorf("%s is not in %s", date, marketFile)
+			return fmt.Errorf("%s is not in %s", row[0], daysFile)
 		}
-		option, err := parseOption(row[1:4])
+		if _, ok := day.Closes[row[1]]; ok {
+			return fmt.Errorf("%s has two prices on %s", row[1], row[0])
+		}
+		price, err := csvfile.Numbers(row[2])
 		if err != nil {
 			return err
 		}
-		if _, ok := day.Prices[option]; ok {
-			return fmt.Errorf("%s has two prices on %s", option, date)
-		}
-		n, err := csvfile.Numbers(row[4])
-		if err != nil {
-			return err
-		}
-		day.Prices[option] = n[0]
+		day.Closes[row[1]] = price[0]
 		return nil
 	})
 	if err != nil {
@@ -98,23 +110,61 @@ func (f Folder) Days(context.Context) ([]market.Day, error) {
 	return days, nil
 }
 
+// Quotes implements analysis.MarketSource.
+func (f Folder) Quotes(_ context.Context, date market.Date, symbols ...string) (market.Quotes, error) {
+	quotes := market.Quotes{}
+	err := csvfile.Read(f.optionsFile(date), optionsHeader, func(row []string) error {
+		if len(symbols) > 0 && !slices.Contains(symbols, row[0]) {
+			return nil
+		}
+		option, err := parseOption(row[:4])
+		if err != nil {
+			return err
+		}
+		if _, ok := quotes[option]; ok {
+			return fmt.Errorf("%s is quoted twice", option)
+		}
+		prices, err := csvfile.Numbers(row[4:6]...)
+		if err != nil {
+			return err
+		}
+		volume, err := wholeNumber(row[6])
+		if err != nil {
+			return err
+		}
+		openInterest, err := wholeNumber(row[7])
+		if err != nil {
+			return err
+		}
+		quotes[option] = market.Quote{Bid: prices[0], Ask: prices[1], Volume: volume, OpenInterest: openInterest}
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w for %s", market.ErrNoData, date)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return quotes, nil
+}
+
 // Trades implements analysis.TradeSource.
 func (f Folder) Trades(context.Context) ([]portfolio.Trade, error) {
 	var trades []portfolio.Trade
-	err := csvfile.Read(filepath.Join(f.path, tradesFile), tradesHeader, func(row []string) error {
+	err := csvfile.Read(f.file(tradesFile), tradesHeader, func(row []string) error {
 		date, err := market.ParseDate(row[1])
 		if err != nil {
 			return err
 		}
-		option, err := parseOption(row[2:5])
+		option, err := parseOption(row[2:6])
 		if err != nil {
 			return err
 		}
-		quantity, err := strconv.Atoi(row[5])
+		quantity, err := wholeNumber(row[6])
 		if err != nil {
-			return fmt.Errorf("%q is not a whole number", row[5])
+			return err
 		}
-		price, err := csvfile.Numbers(row[6])
+		price, err := csvfile.Numbers(row[7])
 		if err != nil {
 			return err
 		}
@@ -123,33 +173,47 @@ func (f Folder) Trades(context.Context) ([]portfolio.Trade, error) {
 		})
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return trades, nil
+	return trades, err
 }
 
-// Save writes market data and trades, creating the folder if needed. These files can only
-// hold options, so anything else is an error.
-func (f Folder) Save(days []market.Day, trades []portfolio.Trade) error {
-	var marketRows, optionRows, tradeRows [][]string
+// Copy saves everything from any other data source, creating the folder if needed. These
+// files can only hold options, so any other derivative is an error.
+func (f Folder) Copy(ctx context.Context, from analysis.MarketSource, tradesFrom analysis.TradeSource) error {
+	assets, err := from.Assets(ctx)
+	if err != nil {
+		return err
+	}
+	days, err := from.Days(ctx)
+	if err != nil {
+		return err
+	}
+	trades, err := tradesFrom.Trades(ctx)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(f.file(optionsFolder), 0o755); err != nil {
+		return err
+	}
+
+	var assetRows, dayRows, closeRows, tradeRows [][]string
+	for _, a := range assets {
+		assetRows = append(assetRows, []string{
+			a.Symbol, a.Name, a.Sector, csvfile.Number(a.SharesOutstanding), csvfile.Number(a.DividendYield),
+		})
+	}
 	for _, d := range days {
-		marketRows = append(marketRows, []string{
-			d.Date.String(), csvfile.Number(d.Index), csvfile.Number(d.Rate), csvfile.Number(d.DividendYield),
-		})
-		options := make([]market.Option, 0, len(d.Prices))
-		for instrument := range d.Prices {
-			option, err := asOption(instrument)
-			if err != nil {
-				return err
+		dayRows = append(dayRows, []string{d.Date.String(), csvfile.Number(d.Rate)})
+		for _, a := range assets {
+			if price, ok := d.Closes[a.Symbol]; ok {
+				closeRows = append(closeRows, []string{d.Date.String(), a.Symbol, csvfile.Number(price)})
 			}
-			options = append(options, option)
 		}
-		slices.SortFunc(options, func(a, b market.Option) int {
-			return cmp.Or(cmp.Compare(a.Expiry, b.Expiry), cmp.Compare(a.Strike, b.Strike), cmp.Compare(a.Kind, b.Kind))
-		})
-		for _, o := range options {
-			optionRows = append(optionRows, slices.Concat([]string{d.Date.String()}, fields(o), []string{csvfile.Number(d.Prices[o])}))
+		quotes, err := from.Quotes(ctx, d.Date)
+		if err != nil {
+			return err
+		}
+		if err := f.saveOptions(d.Date, quotes); err != nil {
+			return err
 		}
 	}
 	for _, t := range trades {
@@ -162,16 +226,37 @@ func (f Folder) Save(days []market.Day, trades []portfolio.Trade) error {
 		))
 	}
 
-	if err := os.MkdirAll(f.path, 0o755); err != nil {
-		return err
+	return errors.Join(
+		csvfile.Write(f.file(assetsFile), assetsHeader, assetRows),
+		csvfile.Write(f.file(daysFile), daysHeader, dayRows),
+		csvfile.Write(f.file(closesFile), closesHeader, closeRows),
+		csvfile.Write(f.file(tradesFile), tradesHeader, tradeRows),
+	)
+}
+
+func (f Folder) saveOptions(date market.Date, quotes market.Quotes) error {
+	options := make([]market.Option, 0, len(quotes))
+	for instrument := range quotes {
+		option, err := asOption(instrument)
+		if err != nil {
+			return err
+		}
+		options = append(options, option)
 	}
-	if err := csvfile.Write(filepath.Join(f.path, marketFile), marketHeader, marketRows); err != nil {
-		return err
+	slices.SortFunc(options, market.CompareOptions)
+	rows := make([][]string, len(options))
+	for i, o := range options {
+		q := quotes[o]
+		rows[i] = append(fields(o),
+			csvfile.Number(q.Bid), csvfile.Number(q.Ask), strconv.Itoa(q.Volume), strconv.Itoa(q.OpenInterest))
 	}
-	if err := csvfile.Write(filepath.Join(f.path, optionsFile), optionsHeader, optionRows); err != nil {
-		return err
-	}
-	return csvfile.Write(filepath.Join(f.path, tradesFile), tradesHeader, tradeRows)
+	return csvfile.Write(f.optionsFile(date), optionsHeader, rows)
+}
+
+func (f Folder) file(name string) string { return filepath.Join(f.path, name) }
+
+func (f Folder) optionsFile(date market.Date) string {
+	return filepath.Join(f.path, optionsFolder, date.String()+".csv")
 }
 
 func asOption(i market.Instrument) (market.Option, error) {
@@ -182,23 +267,31 @@ func asOption(i market.Instrument) (market.Option, error) {
 	return option, nil
 }
 
-// fields returns the expiry, strike and kind as text. parseOption is the reverse.
+// fields returns the symbol, expiry, strike and kind as text. parseOption is the reverse.
 func fields(o market.Option) []string {
-	return []string{o.Expiry.String(), csvfile.Number(o.Strike), string(o.Kind)}
+	return []string{o.Asset, o.Expiry.String(), csvfile.Number(o.Strike), string(o.Kind)}
 }
 
 func parseOption(fields []string) (market.Option, error) {
-	expiry, err := market.ParseDate(fields[0])
+	expiry, err := market.ParseDate(fields[1])
 	if err != nil {
 		return market.Option{}, err
 	}
-	strike, err := csvfile.Numbers(fields[1])
+	strike, err := csvfile.Numbers(fields[2])
 	if err != nil {
 		return market.Option{}, err
 	}
-	kind := pricing.Kind(fields[2])
+	kind := pricing.Kind(fields[3])
 	if kind != pricing.Call && kind != pricing.Put {
-		return market.Option{}, fmt.Errorf("unknown option kind %q", fields[2])
+		return market.Option{}, fmt.Errorf("unknown option kind %q", fields[3])
 	}
-	return market.Option{Expiry: expiry, Strike: strike[0], Kind: kind}, nil
+	return market.Option{Asset: fields[0], Expiry: expiry, Strike: strike[0], Kind: kind}, nil
+}
+
+func wholeNumber(text string) (int, error) {
+	n, err := strconv.Atoi(text)
+	if err != nil {
+		return 0, fmt.Errorf("%q is not a whole number", text)
+	}
+	return n, nil
 }
