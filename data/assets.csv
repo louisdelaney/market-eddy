@@ -1,0 +1,22 @@
+symbol,name,sector,shares_outstanding,dividend_yield
+IDX,The index,,0,0.0175
+TEC1,Froststone Systems,Technology,15888945138,0.0053
+SFT1,Fernshaw Software,Software,78699140057,0.0011
+BNK1,Hazelstead Bank,Banks,48018658694,0.0411
+INS1,Ironmere Insurance,Insurance,61882204920,0.0145
+ENR1,Millhurst Energy,Energy,71307889425,0.0437
+UTL1,Oaklow Power,Utilities,136568825770,0.028
+RET1,Heatherstead Stores,Retail,95827904773,0.0101
+FOD1,Ashfield Foods,Food and drink,29455351466,0.033
+TRV1,Quillstead Travel,Travel,16167245174,0.0055
+IND1,Ravenmoor Works,Industry,5598697063,0.0226
+TEC2,Oakhurst Systems,Technology,26853414549,0.0034
+SFT2,Birchgate Software,Software,14542674465,0.0029
+BNK2,Fallowdale Bank,Banks,56788231360,0.0314
+INS2,Hazelford Insurance,Insurance,7486215950,0.0163
+ENR2,Otterstead Energy,Energy,35080868045,0.0247
+UTL2,Coppermoor Power,Utilities,17605121870,0.0221
+RET2,Wrenbourne Stores,Retail,4306064411,0.012
+FOD2,Wrenhurst Foods,Food and drink,7616905445,0.0221
+TRV2,Oakbrook Travel,Travel,5690495079,0.0064
+IND2,Bramblestead Works,Industry,28269605300,0.0096

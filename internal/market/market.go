@@ -1,157 +1,71 @@
-// Package market holds daily market data for one stock index and the options on it.
+// Package market describes a whole market: the assets in it, their daily prices, and the
+// derivatives written on them. It does no reading or writing, so any data source can use it.
 package market
 
 import (
 	"cmp"
-	"fmt"
-	"path/filepath"
+	"errors"
 	"slices"
-
-	"derivatives-analysis/internal/csvfile"
-	"derivatives-analysis/internal/pricing"
 )
 
-// Contract identifies one listed option.
-type Contract struct {
-	Expiry Date
-	Strike float64
-	Kind   pricing.Kind
+// Asset is a stock index, or one of the companies in it.
+type Asset struct {
+	Symbol string
+	Name   string
+	Sector string // empty for an index
+	// SharesOutstanding times the price is the company's size. Zero for an index.
+	SharesOutstanding float64
+	DividendYield     float64 // yearly, continuously compounded
 }
 
-func (c Contract) String() string {
-	return fmt.Sprintf("%s %s %s", c.Expiry, csvfile.Number(c.Strike), c.Kind)
-}
+func (a Asset) IsIndex() bool { return a.Sector == "" }
 
-// Compare orders contracts by expiry, then strike, then kind.
-func (c Contract) Compare(other Contract) int {
-	return cmp.Or(
-		cmp.Compare(c.Expiry, other.Expiry),
-		cmp.Compare(c.Strike, other.Strike),
-		cmp.Compare(c.Kind, other.Kind),
-	)
-}
-
-// Day is what everyone can see at the close of one trading day.
+// Day holds the closing prices on one trading day.
 type Day struct {
-	Date          Date
-	Index         float64
-	Rate          float64 // yearly, continuously compounded
-	DividendYield float64 // yearly, continuously compounded
-	// Options holds the closing price of every listed option, in index points. On its
-	// expiry date, an option's price is the amount it pays out.
-	Options map[Contract]float64
+	Date Date
+	Rate float64 // yearly interest rate, continuously compounded
+	// Closes holds closing prices by symbol, adjusted for share splits. An asset that did not
+	// trade, because it was halted or not listed yet, is left out.
+	Closes map[string]float64
 }
 
-// Contracts returns the day's listed options in a fixed order.
-func (d Day) Contracts() []Contract {
-	contracts := make([]Contract, 0, len(d.Options))
-	for c := range d.Options {
-		contracts = append(contracts, c)
-	}
-	slices.SortFunc(contracts, Contract.Compare)
-	return contracts
+// ErrNoData means there is nothing for a date or a symbol: the market was closed, for
+// example, or the company does not exist.
+var ErrNoData = errors.New("no market data")
+
+// Instrument is a derivative that can be held. A new kind of derivative needs only these
+// methods to be quoted and traded. Types must be comparable, because they are map keys.
+type Instrument interface {
+	String() string               // a unique name, such as "TEC1 2025-02-21 150 call"
+	Underlying() string           // the symbol of the asset it is written on
+	Expires() Date                // the last day it exists
+	Payoff(close float64) float64 // points paid at expiry, given the asset's closing price
+	PointValue() float64          // dollars for each point of its price
 }
 
-const (
-	marketFile  = "market.csv"
-	optionsFile = "options.csv"
-)
-
-var (
-	marketHeader  = []string{"date", "index", "rate", "dividend_yield"}
-	optionsHeader = []string{"date", "expiry", "strike", "kind", "price"}
-)
-
-// Save writes market.csv and options.csv to an existing folder.
-func Save(dir string, days []Day) error {
-	var market, options [][]string
-	for _, d := range days {
-		market = append(market, []string{
-			d.Date.String(), csvfile.Number(d.Index), csvfile.Number(d.Rate), csvfile.Number(d.DividendYield),
-		})
-		for _, c := range d.Contracts() {
-			options = append(options, append([]string{d.Date.String()}, append(c.Fields(), csvfile.Number(d.Options[c]))...))
-		}
-	}
-	if err := csvfile.Write(filepath.Join(dir, marketFile), marketHeader, market); err != nil {
-		return err
-	}
-	return csvfile.Write(filepath.Join(dir, optionsFile), optionsHeader, options)
+// Quote is the state of one derivative at the close. Prices are in points.
+type Quote struct {
+	Bid          float64 // the most anyone will pay, or zero if nobody is buying
+	Ask          float64 // the least anyone will sell for
+	Volume       int     // contracts traded that day
+	OpenInterest int     // contracts that exist
 }
 
-// Load reads the files written by Save. Days are returned in date order.
-func Load(dir string) ([]Day, error) {
-	var days []Day
-	err := csvfile.Read(filepath.Join(dir, marketFile), marketHeader, func(row []string) error {
-		date, err := ParseDate(row[0])
-		if err != nil {
-			return err
-		}
-		if len(days) > 0 && date <= days[len(days)-1].Date {
-			return fmt.Errorf("%s is out of order", date)
-		}
-		n, err := csvfile.Numbers(row[1:]...)
-		if err != nil {
-			return err
-		}
-		days = append(days, Day{date, n[0], n[1], n[2], map[Contract]float64{}})
-		return nil
+// Mid is halfway between the bid and the ask, the usual estimate of what something is worth.
+func (q Quote) Mid() float64 { return (q.Bid + q.Ask) / 2 }
+
+// Quotes holds the closing quotes for one day. Not everything has a quote every day.
+type Quotes map[Instrument]Quote
+
+// InOrder returns the keys of a map of instruments by expiry and then name, because Go
+// visits maps in a random order.
+func InOrder[V any](m map[Instrument]V) []Instrument {
+	instruments := make([]Instrument, 0, len(m))
+	for i := range m {
+		instruments = append(instruments, i)
+	}
+	slices.SortFunc(instruments, func(a, b Instrument) int {
+		return cmp.Or(cmp.Compare(a.Expires(), b.Expires()), cmp.Compare(a.String(), b.String()))
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	byDate := map[Date]Day{}
-	for _, d := range days {
-		byDate[d.Date] = d
-	}
-	err = csvfile.Read(filepath.Join(dir, optionsFile), optionsHeader, func(row []string) error {
-		date, err := ParseDate(row[0])
-		if err != nil {
-			return err
-		}
-		day, ok := byDate[date]
-		if !ok {
-			return fmt.Errorf("%s is not in %s", date, marketFile)
-		}
-		contract, err := ParseContract(row[1:4])
-		if err != nil {
-			return err
-		}
-		if _, ok := day.Options[contract]; ok {
-			return fmt.Errorf("%s has two prices on %s", contract, date)
-		}
-		n, err := csvfile.Numbers(row[4])
-		if err != nil {
-			return err
-		}
-		day.Options[contract] = n[0]
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return days, nil
-}
-
-// Fields returns the contract as CSV values, which ParseContract can read.
-func (c Contract) Fields() []string {
-	return []string{c.Expiry.String(), csvfile.Number(c.Strike), string(c.Kind)}
-}
-
-// ParseContract reads an expiry, a strike and a kind.
-func ParseContract(fields []string) (Contract, error) {
-	expiry, err := ParseDate(fields[0])
-	if err != nil {
-		return Contract{}, err
-	}
-	strike, err := csvfile.Numbers(fields[1])
-	if err != nil {
-		return Contract{}, err
-	}
-	kind := pricing.Kind(fields[2])
-	if kind != pricing.Call && kind != pricing.Put {
-		return Contract{}, fmt.Errorf("unknown option kind %q", fields[2])
-	}
-	return Contract{expiry, strike[0], kind}, nil
+	return instruments
 }

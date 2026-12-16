@@ -1,26 +1,34 @@
-// Command derivatives-analysis makes up a year of index option data and values a portfolio on it.
+// Command market-eddy shows a whole market of shares and options in a browser.
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 
-	"derivatives-analysis/internal/generate"
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/portfolio"
+	"market-eddy/internal/analysis"
+	"market-eddy/internal/api"
+	"market-eddy/internal/generate"
+	"market-eddy/internal/source/csvfolder"
 )
 
 const usage = `Usage:
-  derivatives-analysis value [-data dir] [-out file]     value the portfolio on every day
-  derivatives-analysis generate [-seed n] [-out dir]     make up a new year of data`
+  market-eddy serve [options]      show the market in a browser
+  market-eddy generate [options]   save a made-up market as CSV files
+
+Add -h after a command to see its options.`
 
 func main() {
 	err := run(os.Args[1:])
 	if err != nil && !errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(os.Stderr, "derivatives-analysis:", err)
+		fmt.Fprintln(os.Stderr, "market-eddy:", err)
 		os.Exit(1)
 	}
 }
@@ -30,15 +38,39 @@ func run(args []string) error {
 		return errors.New("no command given\n" + usage)
 	}
 	switch args[0] {
-	case "value":
-		return value(args[1:])
+	case "serve":
+		return serve(args[1:])
 	case "generate":
-		return makeData(args[1:])
+		return save(args[1:])
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return nil
 	}
 	return fmt.Errorf("unknown command %q\n%s", args[0], usage)
+}
+
+// newService connects the analysis to its data. This is the only place that names a
+// particular source, so a new one needs a new case here and no changes elsewhere.
+func newService(source, folder string, size generate.Options) (*analysis.Service, error) {
+	switch source {
+	case "generated":
+		made, err := generate.New(size)
+		if err != nil {
+			return nil, err
+		}
+		return analysis.NewService(made, made), nil
+	case "csv":
+		files := csvfolder.New(folder)
+		return analysis.NewService(files, files), nil
+	}
+	return nil, fmt.Errorf("unknown source %q: use generated or csv", source)
+}
+
+// sizeFlags adds the options for a made-up market.
+func sizeFlags(flags *flag.FlagSet, size *generate.Options) {
+	flags.Uint64Var(&size.Seed, "seed", size.Seed, "a different seed makes a different market")
+	flags.IntVar(&size.Companies, "companies", size.Companies, "how many companies to make up")
+	flags.IntVar(&size.Days, "days", size.Days, "how many trading days to make up")
 }
 
 func parse(flags *flag.FlagSet, args []string) error {
@@ -51,66 +83,64 @@ func parse(flags *flag.FlagSet, args []string) error {
 	return nil
 }
 
-func makeData(args []string) error {
+func serve(args []string) error {
+	size := generate.Options{Seed: 1, Companies: 500, Days: 252}
+	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
+	source := flags.String("source", "generated", "where the data comes from: generated or csv")
+	folder := flags.String("data", "data", "folder to read, for the csv source")
+	sizeFlags(flags, &size)
+	port := flags.Int("port", 8080, "port to listen on")
+	web := flags.String("web", "web/dist", "folder of built web pages")
+	if err := parse(flags, args); err != nil {
+		return err
+	}
+	service, err := newService(*source, *folder, size)
+	if err != nil {
+		return err
+	}
+	// Find problems with the data now, not when the first page loads.
+	if _, err := service.Overview(context.Background()); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(*web, "index.html")); err != nil {
+		fmt.Println("The web pages are not built, so only the API will work. Run: cd web && npm install && npm run build")
+	}
+
+	// Only this computer can connect.
+	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Open http://%s\n", listener.Addr())
+	server := http.Server{Handler: api.New(service, *web), ReadHeaderTimeout: 5 * time.Second}
+	return server.Serve(listener)
+}
+
+// sample is the size of the market in the data folder: small, because files are large.
+var sample = generate.Options{Seed: 1, Companies: 20, Days: 5}
+
+func save(args []string) error {
+	size := sample
 	flags := flag.NewFlagSet("generate", flag.ContinueOnError)
-	seed := flags.Uint64("seed", 1, "a different seed makes a different year")
+	sizeFlags(flags, &size)
 	out := flags.String("out", "generated", "folder to write to")
 	if err := parse(flags, args); err != nil {
 		return err
 	}
-	result, err := generate.Run(*seed)
-	if err != nil {
+	if err := saveMarket(size, *out); err != nil {
 		return err
 	}
-	if err := result.Save(*out); err != nil {
-		return err
-	}
-	fmt.Printf("%d days and %d trades saved to %s\n", len(result.Days), len(result.Trades), *out)
+	fmt.Printf("Made-up market saved to %s\n", *out)
 	return nil
 }
 
-func value(args []string) error {
-	flags := flag.NewFlagSet("value", flag.ContinueOnError)
-	data := flags.String("data", "data", "folder with the market data and trades")
-	out := flags.String("out", "out/daily.csv", "where to save the daily values")
-	if err := parse(flags, args); err != nil {
-		return err
-	}
-	days, err := market.Load(*data)
+func saveMarket(size generate.Options, folder string) error {
+	made, err := generate.New(size)
 	if err != nil {
 		return err
 	}
-	trades, err := portfolio.LoadTrades(filepath.Join(*data, generate.TradesFile))
-	if err != nil {
+	if err := csvfolder.New(folder).Copy(context.Background(), made, made); err != nil {
 		return err
 	}
-	values, err := portfolio.Value(days, trades)
-	if err != nil {
-		return err
-	}
-	if len(values) == 0 {
-		return fmt.Errorf("%s has no market data", *data)
-	}
-	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
-		return err
-	}
-	if err := portfolio.SaveValues(*out, values); err != nil {
-		return err
-	}
-
-	best, worst, last := values[0], values[0], values[len(values)-1]
-	for _, v := range values {
-		if v.Change > best.Change {
-			best = v
-		}
-		if v.Change < worst.Change {
-			worst = v
-		}
-	}
-	fmt.Printf("%d trades over %d days, %s to %s\n\n", len(trades), len(values), values[0].Date, last.Date)
-	fmt.Printf("Profit or loss  $%.0f\n", last.Total)
-	fmt.Printf("Best day        $%.0f on %s\n", best.Change, best.Date)
-	fmt.Printf("Worst day       $%.0f on %s\n", worst.Change, worst.Date)
-	fmt.Printf("\nDaily values: %s\n", *out)
-	return nil
+	return made.SaveAnswerKey(filepath.Join(folder, "answer_key"))
 }
