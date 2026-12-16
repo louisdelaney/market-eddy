@@ -1,4 +1,6 @@
 generated/
 out/
 /derivatives-analysis
+node_modules/
+dist/
 .DS_Store
