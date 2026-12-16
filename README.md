@@ -3,8 +3,8 @@
 Analysis of a whole stock and options market, day by day.
 
 This is the starting point. It has a made-up market of 500 companies with options on all of
-them, pages to explore it, and a structure that is ready for real analysis. It shows what
-happened, but does not yet explain it.
+them, pages to explore it, and alerts for anything unusual. It shows what happened, but does
+not yet explain it.
 
 ## Run it
 
@@ -55,13 +55,30 @@ Because the market is made up, the reason for every move is known. `go run . gen
 the market as CSV files with an `answer_key` folder that lists those reasons. It is only for
 checking results, so data sources leave it out.
 
+## Alerts
+
+There is one rule so far: raise an alert when something moves far more than it usually does.
+Companies are compared with their sector, and sectors with the index, so a market crash gives
+one alert and not five hundred. It is plain arithmetic, and every alert says why it was raised.
+
+Because the causes are known, the alerts can be scored:
+
+```bash
+go test ./internal/generate -run Alerts -v
+```
+
+About 94% of alerts match a real cause, but they catch only about 36% of the causes. Smaller
+events are hidden among ordinary moves, and finding more of them without raising false alarms is
+the hard part.
+
 ## How it fits together
 
 ```
  data sources             analysis                       ways to see it
  generate   ─┐                                         ┌─ market page
              ├─ MarketSource ─► analysis.Service ─ api ┤
- csvfolder  ─┘  TradeSource     overview, portfolio    └─ portfolio page
+ csvfolder  ─┘  TradeSource     overview, alerts,      └─ portfolio page
+                                portfolio
 ```
 
 The analysis never knows where its data came from, and the web pages never do any analysis.
@@ -71,6 +88,7 @@ The analysis never knows where its data came from, and the web pages never do an
 |---|---|
 | `internal/analysis` | The questions the program can answer, and the interfaces for its data |
 | `internal/overview` | How every company and sector moved each day |
+| `internal/alerts` | Rules that find anything unusual |
 | `internal/portfolio` | What a set of trades holds and is worth each day |
 | `internal/pricing` | Black-Scholes-Merton prices, checked against textbook examples |
 | `internal/market` | Assets, dates, quotes and options |
@@ -112,6 +130,11 @@ go run . serve -source csv
 
 Check the license before using real prices. Most exchanges do not allow them to be shared, so
 they should never be committed to this repository.
+
+### Adding an alert
+
+Write a function that takes the market overview and returns alerts, and add it to the `checks`
+list in `internal/alerts`. The page shows whatever it finds.
 
 ### Adding a kind of derivative
 

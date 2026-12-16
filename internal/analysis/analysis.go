@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 
+	"derivatives-analysis/internal/alerts"
 	"derivatives-analysis/internal/market"
 	"derivatives-analysis/internal/overview"
 	"derivatives-analysis/internal/portfolio"
@@ -54,6 +55,15 @@ func (s *Service) Overview(ctx context.Context) (overview.Overview, error) {
 		return overview.Overview{}, err
 	}
 	return overview.Build(assets, days), nil
+}
+
+// Alerts returns everything out of the ordinary, on every day.
+func (s *Service) Alerts(ctx context.Context) ([]alerts.Alert, error) {
+	o, err := s.Overview(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return alerts.Find(o), nil
 }
 
 // Options returns the options on one asset at the close of one day. The error is

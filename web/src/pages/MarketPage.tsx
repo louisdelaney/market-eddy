@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import type { DataClient, Market } from "../api";
+import { Alerts } from "../components/Alerts";
 import { AssetDetails } from "../components/AssetDetails";
 import { CompanyTable } from "../components/CompanyTable";
 import { DayHeader } from "../components/DayHeader";
@@ -49,6 +50,8 @@ export function MarketPage({ client, market, selected, onSelect }: Props) {
           formatAxis={formatWhole} formatValue={formatPoints}
         />
       </section>
+
+      <Alerts client={client} dates={dates} selected={selected} onSelectDay={onSelect} symbol={symbol} onSelectSymbol={setSymbol} />
 
       <section className="card">
         <DayHeader

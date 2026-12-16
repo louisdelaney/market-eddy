@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"derivatives-analysis/internal/alerts"
 	"derivatives-analysis/internal/market"
 	"derivatives-analysis/internal/overview"
 	"derivatives-analysis/internal/portfolio"
@@ -20,12 +21,15 @@ import (
 // fake stands in for the real analysis.
 type fake struct {
 	overview  overview.Overview
+	alerts    []alerts.Alert
 	options   []overview.OptionPair
 	portfolio []portfolio.Day
 	err       error
 }
 
 func (f fake) Overview(context.Context) (overview.Overview, error) { return f.overview, f.err }
+
+func (f fake) Alerts(context.Context) ([]alerts.Alert, error) { return f.alerts, f.err }
 
 func (f fake) Options(context.Context, market.Date, string) ([]overview.OptionPair, error) {
 	return f.options, f.err
@@ -69,6 +73,9 @@ func TestResponses(t *testing.T) {
 				`"index":{"symbol":"IDX","name":"The index","sector":"","closes":[500,510],"changes":[null,0.02]},` +
 				`"sectors":[{"name":"Banks","changes":[null,null]}]}`},
 		{"empty market", "/api/market", fake{}, 404, `{"error":"no market data: there are no days, or there is no index"}`},
+		{"alerts", "/api/alerts", fake{alerts: []alerts.Alert{{Date: 20_094, Symbol: "A", Name: "Bank A", Reason: "Fell", Score: 6}}}, 200,
+			`[{"date":"2025-01-06","symbol":"A","name":"Bank A","reason":"Fell"}]`},
+		{"no alerts", "/api/alerts", fake{}, 200, `[]`},
 		{"asset", "/api/assets/A", small, 200,
 			`{"symbol":"A","name":"Bank A","sector":"Banks","closes":[20,null],"changes":[null,null]}`},
 		{"unknown asset", "/api/assets/B", small, 404, `{"error":"no market data for \"B\""}`},

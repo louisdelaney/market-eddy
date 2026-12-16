@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 
+	"derivatives-analysis/internal/alerts"
 	"derivatives-analysis/internal/analysis"
 	"derivatives-analysis/internal/market"
 	"derivatives-analysis/internal/overview"
@@ -21,6 +22,7 @@ import (
 // Analysis is the part of analysis.Service that the API needs.
 type Analysis interface {
 	Overview(ctx context.Context) (overview.Overview, error)
+	Alerts(ctx context.Context) ([]alerts.Alert, error)
 	Options(ctx context.Context, date market.Date, symbol string) ([]overview.OptionPair, error)
 	Portfolio(ctx context.Context) ([]portfolio.Day, error)
 }
@@ -34,6 +36,7 @@ func New(a Analysis, webFolder string) http.Handler {
 	s := server{a}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/market", answer(s.market))
+	mux.HandleFunc("GET /api/alerts", answer(s.alerts))
 	mux.HandleFunc("GET /api/assets/{symbol}", answer(s.asset))
 	mux.HandleFunc("GET /api/days/{date}/companies", answer(s.companies))
 	mux.HandleFunc("GET /api/days/{date}/options/{symbol}", answer(s.options))
@@ -68,6 +71,18 @@ func (s server) market(r *http.Request) (marketJSON, error) {
 	return result, nil
 }
 
+func (s server) alerts(r *http.Request) ([]alertJSON, error) {
+	found, err := s.analysis.Alerts(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	result := make([]alertJSON, len(found)) // not nil, so that none is [] and not null
+	for i, a := range found {
+		result[i] = alertJSON{a.Date.String(), a.Symbol, a.Name, a.Reason}
+	}
+	return result, nil
+}
+
 func (s server) asset(r *http.Request) (assetJSON, error) {
 	o, err := s.analysis.Overview(r.Context())
 	if err != nil {
@@ -98,7 +113,7 @@ func (s server) companies(r *http.Request) ([]companyJSON, error) {
 	slices.SortStableFunc(o.Assets, func(a, b overview.Asset) int {
 		return cmp.Compare(b.Size(len(o.Dates)-1), a.Size(len(o.Dates)-1))
 	})
-	companies := []companyJSON{} // not nil, so that none is [] and not null
+	companies := []companyJSON{}
 	for _, a := range o.Assets {
 		if !a.IsIndex() {
 			companies = append(companies, companyJSON{

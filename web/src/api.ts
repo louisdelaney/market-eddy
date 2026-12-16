@@ -19,6 +19,14 @@ export interface Market {
   sectors: { name: string; changes: (number | null)[] }[];
 }
 
+/** Something out of the ordinary. Each day's alerts are sent with the most unusual first. */
+export interface Alert {
+  date: string;
+  symbol: string; // empty for a sector
+  name: string;
+  reason: string;
+}
+
 /** One company on one day. It has no close or change if it did not trade. */
 export interface Company {
   symbol: string;
@@ -63,6 +71,7 @@ export interface PortfolioDay {
 /** Where the pages get their data. Components never fetch anything themselves. */
 export interface DataClient {
   market(signal: AbortSignal): Promise<Market>;
+  alerts(signal: AbortSignal): Promise<Alert[]>;
   asset(symbol: string, signal: AbortSignal): Promise<Asset>;
   companies(date: string, signal: AbortSignal): Promise<Company[]>;
   options(date: string, symbol: string, signal: AbortSignal): Promise<OptionPair[]>;
@@ -80,6 +89,7 @@ async function getJSON<T>(address: string, signal: AbortSignal): Promise<T> {
 
 export const serverClient: DataClient = {
   market: signal => getJSON("/api/market", signal),
+  alerts: signal => getJSON("/api/alerts", signal),
   asset: (symbol, signal) => getJSON(`/api/assets/${encodeURIComponent(symbol)}`, signal),
   companies: (date, signal) => getJSON(`/api/days/${date}/companies`, signal),
   options: (date, symbol, signal) => getJSON(`/api/days/${date}/options/${encodeURIComponent(symbol)}`, signal),

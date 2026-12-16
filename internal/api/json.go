@@ -30,6 +30,13 @@ func newAssetJSON(a overview.Asset) assetJSON {
 	return assetJSON{a.Symbol, a.Name, a.Sector, numbers(a.Closes), numbers(a.Changes)}
 }
 
+type alertJSON struct {
+	Date   string `json:"date"`
+	Symbol string `json:"symbol"` // empty for a sector
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 type sectorJSON struct {
 	Name    string     `json:"name"`
 	Changes []*float64 `json:"changes"`
