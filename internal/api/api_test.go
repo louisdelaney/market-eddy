@@ -56,10 +56,11 @@ func TestResponses(t *testing.T) {
 		Sectors: []overview.Sector{{Name: "Banks", Changes: []float64{none, none}}},
 	}}
 	pair := overview.OptionPair{Expiry: 20_104, Strike: 22.5, Call: &market.Quote{Bid: 1, Ask: 1.1, Volume: 7, OpenInterest: 90}}
+	option := market.Option{Asset: "A", Expiry: 20_104, Strike: 22.5, Kind: pricing.Call}
 	day := portfolio.Day{
 		Date: 20_094, Value: -3_600, Cash: 6_250, Total: 2_650, Change: -50.5,
 		Positions: []portfolio.Position{{
-			Instrument: market.Option{Asset: "A", Expiry: 20_104, Strike: 22.5, Kind: pricing.Call}, Quantity: -3, Price: 12, Value: -3_600, Stale: true,
+			Instrument: option, Quantity: -3, Price: 12, Value: -3_600, Stale: true,
 		}},
 	}
 	for _, tt := range []struct {
@@ -88,7 +89,7 @@ func TestResponses(t *testing.T) {
 		{"options", "/api/days/2025-01-06/options/A", fake{options: []overview.OptionPair{pair}}, 200,
 			`[{"expiry":"2025-01-16","strike":22.5,"call":{"bid":1,"ask":1.1,"volume":7,"openInterest":90},"put":null}]`},
 		{"portfolio", "/api/portfolio", fake{portfolio: []portfolio.Day{day}}, 200,
-			`[{"date":"2025-01-06","positions":[{"instrument":"A 2025-01-16 22.5 call","quantity":-3,"price":12,"value":-3600,"stale":true}],` +
+			`[{"date":"2025-01-06","positions":[{"instrument":"` + option.String() + `","quantity":-3,"price":12,"value":-3600,"stale":true}],` +
 				`"value":-3600,"cash":6250,"total":2650,"change":-50.5}]`},
 		{"unknown address", "/api/nothing", fake{}, 404, `{"error":"no such address"}`},
 		{"broken source", "/api/market", fake{err: errors.New("secret detail")}, 500,

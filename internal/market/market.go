@@ -36,7 +36,7 @@ var ErrNoData = errors.New("no market data")
 // Instrument is a derivative that can be held. A new kind of derivative needs only these
 // methods to be quoted and traded. Types must be comparable, because they are map keys.
 type Instrument interface {
-	String() string               // a unique name, such as "TEC1 2025-02-21 150 call"
+	String() string               // a unique name, with its asset, expiry and terms
 	Underlying() string           // the symbol of the asset it is written on
 	Expires() Date                // the last day it exists
 	Payoff(close float64) float64 // points paid at expiry, given the asset's closing price

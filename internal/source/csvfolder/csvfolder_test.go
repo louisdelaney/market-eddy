@@ -27,7 +27,7 @@ var (
 func (small) Assets(context.Context) ([]market.Asset, error) {
 	return []market.Asset{
 		{Symbol: "IDX", Name: "The index", DividendYield: 0.015},
-		{Symbol: "AAA", Name: "A, with a comma", Sector: "Banks", SharesOutstanding: 50.5, DividendYield: 0.02},
+		{Symbol: "AAA", Name: "A, with a comma", Sector: "Banks", SharesOutstanding: 50_500, DividendYield: 0.02},
 	}, nil
 }
 
@@ -84,7 +84,7 @@ func TestRejectsBadFiles(t *testing.T) {
 	ctx := context.Background()
 	for _, tt := range []struct{ name, file, content string }{
 		{"wrong columns", assetsFile, "symbol,price\n"},
-		{"same asset twice", assetsFile, "symbol,name,sector,shares_outstanding,dividend_yield\nA,A,X,1,0\nA,A,X,1,0\n"},
+		{"same asset twice", assetsFile, "symbol,name,sector,shares_thousands,dividend_yield\nA,A,X,1,0\nA,A,X,1,0\n"},
 		{"days out of order", daysFile, "date,rate\n2025-01-07,0.04\n2025-01-06,0.04\n"},
 		{"close on an unknown day", closesFile, "date,symbol,close\n2025-01-09,AAA,100\n"},
 		{"two closes", closesFile, "date,symbol,close\n2025-01-06,AAA,100\n2025-01-06,AAA,101\n"},

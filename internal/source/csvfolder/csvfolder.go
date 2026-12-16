@@ -27,7 +27,7 @@ const (
 )
 
 var (
-	assetsHeader  = []string{"symbol", "name", "sector", "shares_outstanding", "dividend_yield"}
+	assetsHeader  = []string{"symbol", "name", "sector", "shares_thousands", "dividend_yield"}
 	daysHeader    = []string{"date", "rate"}
 	closesHeader  = []string{"date", "symbol", "close"}
 	optionsHeader = []string{"symbol", "expiry", "strike", "kind", "bid", "ask", "volume", "open_interest"}
@@ -58,7 +58,7 @@ func (f Folder) Assets(context.Context) ([]market.Asset, error) {
 			return fmt.Errorf("%s is listed twice", row[0])
 		}
 		assets = append(assets, market.Asset{
-			Symbol: row[0], Name: row[1], Sector: row[2], SharesOutstanding: n[0], DividendYield: n[1],
+			Symbol: row[0], Name: row[1], Sector: row[2], SharesOutstanding: n[0] * 1000, DividendYield: n[1],
 		})
 		return nil
 	})
@@ -198,7 +198,7 @@ func (f Folder) Copy(ctx context.Context, from analysis.MarketSource, tradesFrom
 	var assetRows, dayRows, closeRows, tradeRows [][]string
 	for _, a := range assets {
 		assetRows = append(assetRows, []string{
-			a.Symbol, a.Name, a.Sector, csvfile.Number(a.SharesOutstanding), csvfile.Number(a.DividendYield),
+			a.Symbol, a.Name, a.Sector, csvfile.Number(a.SharesOutstanding / 1000), csvfile.Number(a.DividendYield),
 		})
 	}
 	for _, d := range days {
