@@ -8,10 +8,10 @@ import (
 	"reflect"
 	"testing"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/portfolio"
-	"derivatives-analysis/internal/pricing"
-	"derivatives-analysis/internal/source/sourcetest"
+	"market-eddy/internal/market"
+	"market-eddy/internal/portfolio"
+	"market-eddy/internal/pricing"
+	"market-eddy/internal/source/sourcetest"
 )
 
 const monday = market.Date(20_094) // 2025-01-06

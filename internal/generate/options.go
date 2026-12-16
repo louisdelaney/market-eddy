@@ -5,8 +5,8 @@ import (
 	"math/rand/v2"
 	"slices"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/pricing"
+	"market-eddy/internal/market"
+	"market-eddy/internal/pricing"
 )
 
 // strikeReach is how far from the price options are listed, in each direction.

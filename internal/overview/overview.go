@@ -6,8 +6,8 @@ import (
 	"math"
 	"slices"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/pricing"
+	"market-eddy/internal/market"
+	"market-eddy/internal/pricing"
 )
 
 // Overview has one entry for each day in every list.

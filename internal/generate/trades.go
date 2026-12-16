@@ -5,9 +5,9 @@ import (
 	"math"
 	"math/rand/v2"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/portfolio"
-	"derivatives-analysis/internal/pricing"
+	"market-eddy/internal/market"
+	"market-eddy/internal/portfolio"
+	"market-eddy/internal/pricing"
 )
 
 const (

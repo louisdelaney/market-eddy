@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"derivatives-analysis/internal/market"
+	"market-eddy/internal/market"
 )
 
 const (

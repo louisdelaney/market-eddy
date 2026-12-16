@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"testing"
 
-	"derivatives-analysis/internal/analysis"
-	"derivatives-analysis/internal/market"
+	"market-eddy/internal/analysis"
+	"market-eddy/internal/market"
 )
 
 // CheckMarket tests a source of market data. It looks at quotes for the first, middle and

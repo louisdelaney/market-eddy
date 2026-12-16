@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"derivatives-analysis/internal/source/csvfolder"
-	"derivatives-analysis/internal/source/sourcetest"
+	"market-eddy/internal/source/csvfolder"
+	"market-eddy/internal/source/sourcetest"
 )
 
 // The committed data must be what the code makes, so the two can never drift apart.

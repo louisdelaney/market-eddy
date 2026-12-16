@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"derivatives-analysis/internal/pricing"
+	"market-eddy/internal/pricing"
 )
 
 func TestDates(t *testing.T) {

@@ -12,11 +12,11 @@ import (
 	"net/http"
 	"slices"
 
-	"derivatives-analysis/internal/alerts"
-	"derivatives-analysis/internal/analysis"
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/overview"
-	"derivatives-analysis/internal/portfolio"
+	"market-eddy/internal/alerts"
+	"market-eddy/internal/analysis"
+	"market-eddy/internal/market"
+	"market-eddy/internal/overview"
+	"market-eddy/internal/portfolio"
 )
 
 // Analysis is the part of analysis.Service that the API needs.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"derivatives-analysis/internal/market"
+	"market-eddy/internal/market"
 )
 
 // Trade buys or sells one instrument.

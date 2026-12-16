@@ -1,4 +1,4 @@
-// Command derivatives-analysis shows a whole market of shares and options in a browser.
+// Command market-eddy shows a whole market of shares and options in a browser.
 package main
 
 import (
@@ -13,22 +13,22 @@ import (
 	"strconv"
 	"time"
 
-	"derivatives-analysis/internal/analysis"
-	"derivatives-analysis/internal/api"
-	"derivatives-analysis/internal/generate"
-	"derivatives-analysis/internal/source/csvfolder"
+	"market-eddy/internal/analysis"
+	"market-eddy/internal/api"
+	"market-eddy/internal/generate"
+	"market-eddy/internal/source/csvfolder"
 )
 
 const usage = `Usage:
-  derivatives-analysis serve [options]      show the market in a browser
-  derivatives-analysis generate [options]   save a made-up market as CSV files
+  market-eddy serve [options]      show the market in a browser
+  market-eddy generate [options]   save a made-up market as CSV files
 
 Add -h after a command to see its options.`
 
 func main() {
 	err := run(os.Args[1:])
 	if err != nil && !errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(os.Stderr, "derivatives-analysis:", err)
+		fmt.Fprintln(os.Stderr, "market-eddy:", err)
 		os.Exit(1)
 	}
 }

@@ -1,3 +1,3 @@
-module derivatives-analysis
+module market-eddy
 
 go 1.22

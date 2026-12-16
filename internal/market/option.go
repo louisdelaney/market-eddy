@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"derivatives-analysis/internal/pricing"
+	"market-eddy/internal/pricing"
 )
 
 // Option is one listed option.

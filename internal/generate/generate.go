@@ -14,10 +14,10 @@ import (
 	"slices"
 	"strconv"
 
-	"derivatives-analysis/internal/analysis"
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/portfolio"
-	"derivatives-analysis/internal/source/csvfile"
+	"market-eddy/internal/analysis"
+	"market-eddy/internal/market"
+	"market-eddy/internal/portfolio"
+	"market-eddy/internal/source/csvfile"
 )
 
 // Contracts traded on an ordinary day, on the index and on all the companies together.

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"derivatives-analysis/internal/alerts"
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/overview"
-	"derivatives-analysis/internal/portfolio"
-	"derivatives-analysis/internal/pricing"
+	"market-eddy/internal/alerts"
+	"market-eddy/internal/market"
+	"market-eddy/internal/overview"
+	"market-eddy/internal/portfolio"
+	"market-eddy/internal/pricing"
 )
 
 // fake stands in for the real analysis.

@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/overview"
+	"market-eddy/internal/market"
+	"market-eddy/internal/overview"
 )
 
 var none = math.NaN()

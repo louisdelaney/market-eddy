@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"derivatives-analysis/internal/alerts"
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/overview"
+	"market-eddy/internal/alerts"
+	"market-eddy/internal/market"
+	"market-eddy/internal/overview"
 )
 
 // The made-up market knows when every crash, sector shock and piece of company news

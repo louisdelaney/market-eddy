@@ -1,4 +1,4 @@
-# derivatives-analysis
+# Market Eddy
 
 Analysis of a whole stock and options market, day by day.
 

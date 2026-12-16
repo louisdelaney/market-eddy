@@ -6,10 +6,10 @@ import (
 	"context"
 	"fmt"
 
-	"derivatives-analysis/internal/alerts"
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/overview"
-	"derivatives-analysis/internal/portfolio"
+	"market-eddy/internal/alerts"
+	"market-eddy/internal/market"
+	"market-eddy/internal/overview"
+	"market-eddy/internal/portfolio"
 )
 
 // MarketSource supplies a whole market. Any type with these methods will do: files, a

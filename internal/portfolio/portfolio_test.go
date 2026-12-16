@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/pricing"
+	"market-eddy/internal/market"
+	"market-eddy/internal/pricing"
 )
 
 const monday = market.Date(20_094) // 2025-01-06

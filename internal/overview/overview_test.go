@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/pricing"
+	"market-eddy/internal/market"
+	"market-eddy/internal/pricing"
 )
 
 func TestBuild(t *testing.T) {

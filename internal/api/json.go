@@ -1,8 +1,8 @@
 package api
 
 import (
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/overview"
+	"market-eddy/internal/market"
+	"market-eddy/internal/overview"
 )
 
 // The JSON has its own types, so that renaming something in the calculations cannot change

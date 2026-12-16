@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/pricing"
-	"derivatives-analysis/internal/source/sourcetest"
+	"market-eddy/internal/market"
+	"market-eddy/internal/pricing"
+	"market-eddy/internal/source/sourcetest"
 )
 
 func newMarket(t *testing.T, o Options) *Market {

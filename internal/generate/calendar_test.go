@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"derivatives-analysis/internal/market"
+	"market-eddy/internal/market"
 )
 
 // The real holidays of the New York Stock Exchange.

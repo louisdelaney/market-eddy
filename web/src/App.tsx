@@ -11,7 +11,7 @@ export function App({ client }: { client: DataClient }) {
   return (
     <main>
       <header className="top">
-        <h1>Derivatives analysis</h1>
+        <h1>Market Eddy</h1>
         <nav>
           <a href="#market" aria-current={page === "market" ? "page" : undefined}>Market</a>
           <a href="#portfolio" aria-current={page === "portfolio" ? "page" : undefined}>Portfolio</a>

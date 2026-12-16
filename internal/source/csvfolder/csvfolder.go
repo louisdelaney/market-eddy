@@ -11,11 +11,11 @@ import (
 	"slices"
 	"strconv"
 
-	"derivatives-analysis/internal/analysis"
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/portfolio"
-	"derivatives-analysis/internal/pricing"
-	"derivatives-analysis/internal/source/csvfile"
+	"market-eddy/internal/analysis"
+	"market-eddy/internal/market"
+	"market-eddy/internal/portfolio"
+	"market-eddy/internal/pricing"
+	"market-eddy/internal/source/csvfile"
 )
 
 const (

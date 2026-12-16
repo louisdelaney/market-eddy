@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"derivatives-analysis/internal/market"
+	"market-eddy/internal/market"
 )
 
 // Options are listed for the next few Fridays, and for the third Friday of later months.

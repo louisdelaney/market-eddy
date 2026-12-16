@@ -10,8 +10,8 @@ import (
 	"math"
 	"slices"
 
-	"derivatives-analysis/internal/market"
-	"derivatives-analysis/internal/overview"
+	"market-eddy/internal/market"
+	"market-eddy/internal/overview"
 )
 
 // Alert is one unusual thing on one day.
