@@ -3,7 +3,6 @@ package generate
 import (
 	"fmt"
 	"math/rand/v2"
-	"slices"
 
 	"derivatives-analysis/internal/market"
 	"derivatives-analysis/internal/portfolio"
@@ -17,15 +16,15 @@ const tradeChance = 0.5
 type trader struct {
 	rng    *rand.Rand
 	trades []portfolio.Trade
-	held   map[market.Contract]int
+	held   map[market.Instrument]int
 }
 
 func makeTrades(rng *rand.Rand, days []market.Day) []portfolio.Trade {
-	t := trader{rng: rng, held: map[market.Contract]int{}}
+	t := trader{rng: rng, held: map[market.Instrument]int{}}
 	for _, day := range days {
-		for c := range t.held {
-			if c.Expiry <= day.Date {
-				delete(t.held, c)
+		for instrument := range t.held {
+			if instrument.Expires() <= day.Date {
+				delete(t.held, instrument)
 			}
 		}
 		if rng.Float64() >= tradeChance {
@@ -57,7 +56,7 @@ func (t *trader) trade(day market.Day, minDays int, strikeFraction float64, kind
 	for _, expiry := range day.Date.MonthlyExpiries(expiryMonths) {
 		if int(expiry-day.Date) >= minDays {
 			strike := round(day.Index*strikeFraction/strikeStep, 0) * strikeStep
-			t.execute(day, market.Contract{Expiry: expiry, Strike: strike, Kind: kind}, quantity)
+			t.execute(day, market.Option{Expiry: expiry, Strike: strike, Kind: kind}, quantity)
 			return
 		}
 	}
@@ -65,30 +64,28 @@ func (t *trader) trade(day market.Day, minDays int, strikeFraction float64, kind
 
 // closeOne reverses one position that has not expired, if there is one.
 func (t *trader) closeOne(day market.Day) {
-	var open []market.Contract
-	for c, quantity := range t.held {
-		if quantity != 0 {
-			open = append(open, c)
+	var open []market.Instrument
+	for _, instrument := range market.InOrder(t.held) {
+		if t.held[instrument] != 0 {
+			open = append(open, instrument)
 		}
 	}
-	if len(open) == 0 {
-		return
+	if len(open) > 0 {
+		instrument := open[t.rng.IntN(len(open))]
+		t.execute(day, instrument, -t.held[instrument])
 	}
-	slices.SortFunc(open, market.Contract.Compare)
-	c := open[t.rng.IntN(len(open))]
-	t.execute(day, c, -t.held[c])
 }
 
 // execute trades slightly worse than the closing price, as a cost of trading.
-func (t *trader) execute(day market.Day, c market.Contract, quantity int) {
-	price := day.Options[c]
+func (t *trader) execute(day market.Day, instrument market.Instrument, quantity int) {
+	price := day.Prices[instrument]
 	cost := max(0.05, toTick(price*0.005))
 	if quantity < 0 {
 		cost = -cost
 	}
-	t.held[c] += quantity
+	t.held[instrument] += quantity
 	t.trades = append(t.trades, portfolio.Trade{
-		ID: fmt.Sprintf("T%04d", len(t.trades)+1), Date: day.Date, Contract: c, Quantity: quantity,
+		ID: fmt.Sprintf("T%04d", len(t.trades)+1), Date: day.Date, Instrument: instrument, Quantity: quantity,
 		Price: max(0, toTick(price+cost)),
 	})
 }

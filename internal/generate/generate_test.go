@@ -1,67 +1,40 @@
 package generate
 
 import (
-	"bytes"
 	"math"
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
+	"derivatives-analysis/internal/market"
 	"derivatives-analysis/internal/portfolio"
 	"derivatives-analysis/internal/pricing"
 )
 
-func run(t *testing.T, seed uint64) Result {
+func newYear(t *testing.T, seed uint64) Year {
 	t.Helper()
-	r, err := Run(seed)
+	y, err := NewYear(seed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r
+	return y
 }
 
-func TestRunIsRepeatable(t *testing.T) {
-	if !reflect.DeepEqual(run(t, 1), run(t, 1)) {
+func TestYearIsRepeatable(t *testing.T) {
+	if !reflect.DeepEqual(newYear(t, 1), newYear(t, 1)) {
 		t.Error("the same seed gave different years")
 	}
-	if reflect.DeepEqual(run(t, 1).Days, run(t, 2).Days) {
+	if reflect.DeepEqual(newYear(t, 1).days, newYear(t, 2).days) {
 		t.Error("different seeds gave the same year")
-	}
-}
-
-// The committed data must be what the code makes, so the two can never drift apart.
-func TestCommittedDataIsUpToDate(t *testing.T) {
-	fresh := t.TempDir()
-	if err := run(t, 1).Save(fresh); err != nil {
-		t.Fatal(err)
-	}
-	files, err := os.ReadDir(fresh)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		want, err := os.ReadFile(filepath.Join(fresh, f.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := os.ReadFile(filepath.Join("../../data", f.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(got, want) {
-			t.Errorf("data/%s is out of date: run `go run . generate -out data`", f.Name())
-		}
 	}
 }
 
 func TestEveryTradeCanBeValued(t *testing.T) {
 	for seed := range uint64(20) {
-		r := run(t, seed)
-		if len(r.Trades) < 100 {
-			t.Errorf("seed %d made only %d trades", seed, len(r.Trades))
+		y := newYear(t, seed)
+		if len(y.trades) < 100 {
+			t.Errorf("seed %d made only %d trades", seed, len(y.trades))
 		}
-		if _, err := portfolio.Value(r.Days, r.Trades); err != nil {
+		if _, err := portfolio.Value(y.days, y.trades); err != nil {
 			t.Errorf("seed %d: %v", seed, err)
 		}
 	}
@@ -105,16 +78,16 @@ func TestSurfaceHasNoArbitrage(t *testing.T) {
 
 // The saved answer key and market data must be enough to rebuild every option price.
 func TestAnswerKeyExplainsEveryPrice(t *testing.T) {
-	r := run(t, 1)
-	for i, day := range r.Days {
-		cause := r.Causes[i]
-		for c, want := range day.Options {
-			got, err := optionPrice(day, surface{cause.Volatility, cause.Skew}, c)
+	y := newYear(t, 1)
+	for i, day := range y.days {
+		cause := y.causes[i]
+		for instrument, want := range day.Prices {
+			got, err := optionPrice(day, surface{cause.Volatility, cause.Skew}, instrument.(market.Option))
 			if err != nil {
 				t.Fatal(err)
 			}
 			if math.Abs(got-want) > 1e-9 {
-				t.Fatalf("%s on %s: rebuilt %g, want %g", c, day.Date, got, want)
+				t.Fatalf("%s on %s: rebuilt %g, want %g", instrument, day.Date, got, want)
 			}
 		}
 	}

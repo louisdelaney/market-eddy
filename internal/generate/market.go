@@ -65,7 +65,7 @@ func makeMarket(rng *rand.Rand) ([]market.Day, []Cause, error) {
 		}
 		day := market.Day{Date: date, Index: index, Rate: rate, DividendYield: dividendYield}
 		var err error
-		if day.Options, err = optionPrices(day, s, listed); err != nil {
+		if day.Prices, err = optionPrices(day, s, listed); err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", date, err)
 		}
 		days = append(days, day)
@@ -104,11 +104,11 @@ type strikeRange struct{ low, high int }
 
 // optionPrices prices every listed option. Strikes cover 80% to 120% of the index, and
 // stay listed until they expire, even if the index moves away.
-func optionPrices(day market.Day, s surface, listed map[market.Date]strikeRange) (map[market.Contract]float64, error) {
+func optionPrices(day market.Day, s surface, listed map[market.Date]strikeRange) (map[market.Instrument]float64, error) {
 	low := int(math.Ceil(day.Index*0.8/strikeStep)) * strikeStep
 	high := int(math.Floor(day.Index*1.2/strikeStep)) * strikeStep
 
-	prices := map[market.Contract]float64{}
+	prices := map[market.Instrument]float64{}
 	for _, expiry := range day.Date.MonthlyExpiries(expiryMonths) {
 		strikes, ok := listed[expiry]
 		if !ok {
@@ -119,22 +119,22 @@ func optionPrices(day market.Day, s surface, listed map[market.Date]strikeRange)
 
 		for strike := strikes.low; strike <= strikes.high; strike += strikeStep {
 			for _, kind := range []pricing.Kind{pricing.Call, pricing.Put} {
-				c := market.Contract{Expiry: expiry, Strike: float64(strike), Kind: kind}
-				price, err := optionPrice(day, s, c)
+				o := market.Option{Expiry: expiry, Strike: float64(strike), Kind: kind}
+				price, err := optionPrice(day, s, o)
 				if err != nil {
 					return nil, err
 				}
-				prices[c] = price
+				prices[o] = price
 			}
 		}
 	}
 	return prices, nil
 }
 
-func optionPrice(day market.Day, s surface, c market.Contract) (float64, error) {
-	years := day.Date.YearsUntil(c.Expiry)
+func optionPrice(day market.Day, s surface, o market.Option) (float64, error) {
+	years := day.Date.YearsUntil(o.Expiry)
 	in := pricing.Inputs{
-		Kind: c.Kind, Index: day.Index, Strike: c.Strike, Years: years,
+		Kind: o.Kind, Index: day.Index, Strike: o.Strike, Years: years,
 		Rate: day.Rate, DividendYield: day.DividendYield,
 	}
 	if years == 0 {
@@ -142,7 +142,7 @@ func optionPrice(day market.Day, s surface, c market.Contract) (float64, error) 
 		return round(price, 2), err
 	}
 	forward := day.Index * math.Exp((day.Rate-day.DividendYield)*years)
-	in.Volatility = s.at(c.Strike, forward, years)
+	in.Volatility = s.at(o.Strike, forward, years)
 	price, err := pricing.Price(in)
 	return toTick(price), err
 }
